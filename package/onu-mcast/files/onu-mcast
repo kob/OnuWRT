@@ -1,0 +1,173 @@
+#!/bin/sh /etc/rc.common
+# [onu] IPTV 组播固化服务 v2
+# 1) 加载 mtk_xpon_multicast.ko
+# 2) glibc-run 启动 mc_main(onu_igmpv3)，保持 root+CapEff（降权已由 liblsysproxy.so patch 永久禁用）
+# 3) 下发 NoStbEnable=1 绕过 STB MAC 白名单 —— 任意播放机 MAC 均可出流，无需维护白名单
+# 4) 组播 VLAN 从 /etc/config/onu 的 mcast_vlan 读取（LuCI「网络→IPTV→组播 VLAN」可改），不写死 50
+# 说明：set_wan_process / set_wan_igmp_vlan_or_port_config 只改运行时、不落盘，
+#       故每次开机（含 mc_main 重启）都在此重新下发。
+START=25
+STOP=90
+
+MC_CMD=/fhrom/bin/onu_igmpv3
+IPTV_URL='InternetGatewayDevice.Services.X_CT-COM_IPTV.'
+WAN_URL='InternetGatewayDevice.WANDevice.1.WANConnectionDevice.3.WANPPPConnection.1.'
+# 兜底白名单：仅当 NoStbEnable 意外失效时使用，正常情况下不参与判断
+STB_MAC_LIST='00:90:9e:9d:2a:bc;00:1c:42:37:3e:e1;d0:11:e5:6b:91:16'
+
+mc_running() {
+    for p in /proc/[0-9]*; do
+        [ -r "$p/cmdline" ] || continue
+        case "$(tr '\000' ' ' < "$p/cmdline" 2>/dev/null)" in
+            *onu_igmpv3*) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+wait_ubus() {
+    obj="$1"; i=0
+    while [ $i -lt 25 ]; do
+        ubus list "$obj" 2>/dev/null | grep -q "$obj" && return 0
+        sleep 1; i=$((i+1))
+    done
+    return 1
+}
+
+apply_igmp_cfg() {
+    # 绕过白名单（任意 MAC 出流）
+    ubus call igmpMgr set_wan_process \
+        "{\"url\":\"$IPTV_URL\",\"data\":{\"STBMAC\":\"$STB_MAC_LIST\",\"NoStbEnable\":\"1\"}}" \
+        >/dev/null 2>&1 \
+        && logger -t onu-mcast "NoStbEnable=1 (STB whitelist bypassed)" \
+        || logger -t onu-mcast "WARN set NoStbEnable failed"
+
+    # 组播 VLAN：读 LuCI IPTV 页配置，缺省 50
+    local vlan
+    vlan=$(uci -q get onu.main.mcast_vlan 2>/dev/null)
+    [ -z "$vlan" ] && vlan=50
+    ubus call igmpvlanMgr set_wan_igmp_vlan_or_port_config \
+        "{\"url\":\"$WAN_URL\",\"data\":{\"X_CT-COM_ServiceList\":\"OTHER\",\"ConnectionType\":\"PPPoE_Bridged\",\"X_CT-COM_LanInterface\":\"dev.eth.2\",\"X_CT-COM_MulticastVlan\":\"$vlan\",\"Enable\":\"1\",\"X_CT-COM_UpstreamWAN\":\"1\"}}" \
+        >/dev/null 2>&1 \
+        && logger -t onu-mcast "MulticastVlan=$vlan applied" \
+        || logger -t onu-mcast "WARN set MulticastVlan failed"
+}
+
+apply_lan_mcast() {
+    # [mcastui] 应用 LuCI IPTV 页保存的泛洪/端口运行态（开机重放，保证重启一致）
+    local snoop=/sys/devices/virtual/net/br-lan/bridge/multicast_snooping
+    local flood ports n p excl=""
+    flood=$(uci -q get onu.main.mcast_flood 2>/dev/null)
+    ports=$(uci -q get onu.main.lan_mcast_ports 2>/dev/null)
+    n=0; for p in $ports; do n=$((n+1)); done
+    if [ $n -gt 0 ]; then
+        for p in eth0 eth1 eth2 eth3; do
+            case " $ports " in
+                *" $p "*)
+                    ip link set "$p" master br-lan >/dev/null 2>&1
+                    ip link set "$p" up >/dev/null 2>&1
+                    ;;
+                *)
+                    ip link set "$p" nomaster >/dev/null 2>&1
+                    excl="${excl:+$excl }$p"
+                    ;;
+            esac
+        done
+        uci -q set "onu.main.lan_exclude_ports=$excl"
+        uci -q commit onu >/dev/null 2>&1
+    fi
+    if [ "$flood" = "1" ] && [ -w "$snoop" ]; then
+        echo 0 > "$snoop" 2>/dev/null
+        # [mcastui] 硬件层同步：关硬件snooping + 启动表项复制守护
+        [ -x /usr/bin/onu-mcast-hw ] && {
+            /usr/bin/onu-mcast-hw once >/dev/null 2>&1
+            /usr/bin/onu-mcast-hw daemon >/dev/null 2>&1 &
+        }
+        logger -t onu-mcast "mcast flood ON (snooping=0), ports=[$ports], hw-sync daemon started"
+    elif [ "$flood" = "0" ] && [ -w "$snoop" ]; then
+        echo 1 > "$snoop" 2>/dev/null
+        [ -x /usr/bin/onu-mcast-hw ] && /usr/bin/onu-mcast-hw stop >/dev/null 2>&1
+        logger -t onu-mcast "mcast flood OFF (snooping=1)"
+    fi
+}
+
+# [igmpui] 应用 igmpproxy / 硬件 snooping 开关（UCI onu.main.*，默认关）
+apply_igmp_opts() {
+    local igmpp snoop vlan veip ECNT
+    igmpp=$(uci -q get onu.main.igmpproxy 2>/dev/null)
+    snoop=$(uci -q get onu.main.igmp_snooping 2>/dev/null)
+    ECNT="/usr/bin/glibc-run /userfs/bin/ecnt_igmp_cmd"
+
+    # 硬件 IGMP snooping
+    if [ "$snoop" = "1" ]; then
+        $ECNT set_snooping 1 >/dev/null 2>&1
+    elif [ "$snoop" = "0" ]; then
+        $ECNT set_snooping 0 >/dev/null 2>&1
+    fi
+
+    # igmpproxy：建 veip0.<vlan> + 配置 + 启停
+    if [ "$igmpp" = "1" ]; then
+        vlan=$(uci -q get onu.main.mcast_vlan 2>/dev/null)
+        [ -n "$vlan" ] || vlan=50
+        veip="veip0.$vlan"
+        ip link show "$veip" >/dev/null 2>&1 || ip link add link pon name "$veip" type vlan id "$vlan" >/dev/null 2>&1
+        ip link set "$veip" up >/dev/null 2>&1
+        ip addr show dev "$veip" 2>/dev/null | grep -q 'inet ' || ip addr add 10.50.0.1/30 dev "$veip" >/dev/null 2>&1
+        mkdir -p /var/etc
+        cat > /var/etc/igmpproxy.conf <<EOF
+quickleave
+phyint $veip upstream ratelimit 0 threshold 1
+    altnet 0.0.0.0/0
+phyint br-lan downstream ratelimit 0 threshold 1
+EOF
+        killall igmpproxy >/dev/null 2>&1
+        sleep 1
+        /usr/sbin/igmpproxy -d /var/etc/igmpproxy.conf >/tmp/igmpproxy_run.log 2>&1 &
+        logger -t onu-mcast "igmpproxy ON (up=$veip down=br-lan)"
+    else
+        killall igmpproxy >/dev/null 2>&1
+    fi
+}
+
+start() {
+    # 1. 模块（幂等）
+    if ! grep -q '^mtk_xpon_multicast' /proc/modules 2>/dev/null; then
+        insmod /lib/modules/mtk_xpon_multicast.ko >/dev/null 2>&1 \
+            && logger -t onu-mcast "mtk_xpon_multicast loaded" \
+            || logger -t onu-mcast "WARN insmod mtk_xpon_multicast failed"
+    fi
+
+    # 2. 等 cfgmgr（onu-vendor-apps S20 拉起）
+    i=0
+    while [ $i -lt 15 ]; do
+        pidof cfgmgr >/dev/null 2>&1 && break
+        sleep 1; i=$((i+1))
+    done
+
+    # 3. 启动 mc_main（幂等）
+    if ! mc_running; then
+        /usr/bin/glibc-run "$MC_CMD" >/dev/null 2>/tmp/mc_main_boot.log &
+    fi
+
+    # 4. 应用 LAN 组播运行态（泛洪/端口，读 LuCI 保存的 uci）
+    apply_lan_mcast
+
+    # 5. 等 ubus 对象就绪后下发配置
+    if wait_ubus igmpMgr; then
+        apply_igmp_cfg
+        logger -t onu-mcast "mc_main started + igmp cfg applied"
+    else
+        logger -t onu-mcast "WARN igmpMgr ubus not ready; mc_main may need manual re-apply"
+    fi
+
+    # 6. [igmpui] 应用 igmpproxy / 硬件 snooping 开关（读 UCI，默认关）
+    apply_igmp_opts
+}
+
+stop() {
+    killall mc_main >/dev/null 2>&1
+    # [mcastui] 停硬件表同步守护，避免 restart 后残留旧实例
+    [ -x /usr/bin/onu-mcast-hw ] && /usr/bin/onu-mcast-hw stop >/dev/null 2>&1
+    # [igmpui] 停 igmpproxy
+    killall igmpproxy >/dev/null 2>&1
+}

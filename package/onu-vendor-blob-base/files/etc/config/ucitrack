@@ -1,0 +1,62 @@
+config network
+	option init network
+	list affects dhcp
+
+config wireless
+	list affects network
+
+config firewall
+	option init firewall
+	list affects luci-splash
+	list affects qos
+	list affects miniupnpd
+
+# ★627c：fw3 引擎下，engine 切换（或任何 onu-net 提交）经 ucitrack 自动触发
+# gated fw3 reload，避免"切到 fw3 后防火墙从未真正重载、uci 规则不落内核"。
+# engine=xg 时 fw3_gate 会拦截 fw3 reload，本条目在 XG 引擎下为 no-op，无副作用。
+config onu-net
+	option init firewall
+
+config olsr
+	option init olsrd
+
+config dhcp
+	option init dnsmasq
+	list affects odhcpd
+
+config odhcpd
+	option init odhcpd
+
+config dropbear
+	option init dropbear
+
+config httpd
+	option init httpd
+
+config fstab
+	option exec '/sbin/block mount'
+
+config qos
+	option init qos
+
+config system
+	option init led
+	option exec '/etc/init.d/log reload'
+	list affects luci_statistics
+	list affects dhcp
+
+config luci_splash
+	option init luci_splash
+
+config upnpd
+	option init miniupnpd
+
+config ntpclient
+	option init ntpclient
+
+config samba
+	option init samba
+
+config tinyproxy
+	option init tinyproxy
+

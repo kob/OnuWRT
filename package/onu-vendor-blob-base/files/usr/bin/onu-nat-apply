@@ -1,0 +1,30 @@
+#!/bin/sh
+# ============================================================================
+# onu-nat-apply —— 按 onu-net.fw.engine 选择防火墙引擎
+# ============================================================================
+# [z84b 2026-11-06] 规则集已从 /etc/firewall.user 拆出：
+#   engine=xg  （默认）→ /usr/bin/onu-fwrules（XG 自研链）
+#   engine=fw3         → 规则由 fw3 按 /etc/config/firewall 生成，
+#                        本脚本不再重建任何 XG_* 链
+#
+# 两种引擎下都无条件先跑 /usr/bin/onu-vendor-clean：
+#   厂商 cfgmgr/portal 的 80/443 → 8080 劫持链与引擎无关，不清则 LuCI 打不开。
+#
+# 幂等：fwrules 内部一律 -C 先查 → 不存在才 -I，重复调用不叠加。
+# 触发：/etc/init.d/onu-nat (S21) / /etc/hotplug.d/iface/30-onu-nat /
+#       LuCI「重新应用规则」、防火墙开关、端口映射、UPnP
+
+[ -x /usr/bin/onu-vendor-clean ] && /usr/bin/onu-vendor-clean
+
+__eng=$(uci -q get onu-net.fw.engine 2>/dev/null)
+if [ "$__eng" = "fw3" ]; then
+	# fw3 引擎：fw3 自己管防火墙规则，这里只补 UPnP 的 MINIUPNPD 跳转
+	# （XG 引擎的 MINIUPNPD 由 onu-fwrules 挂，fw3 不认 XG 链，否则 UPnP 失效）。
+	# 幂等；也由 /etc/config/firewall 的 config include(reload=1) 在 fw3 reload 时重放。
+	[ -x /usr/bin/onu-upnp-apply ] && /usr/bin/onu-upnp-apply
+	exit 0
+fi
+
+[ -x /usr/bin/onu-fwrules ] || exit 0
+/usr/bin/onu-fwrules
+exit 0

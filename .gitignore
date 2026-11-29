@@ -1,0 +1,49 @@
+# ===== XG-040 SDK .gitignore =====
+# 原则：整个 SDK 最小排除产物。源码/配置/blob 全保留，只排除构建产物与敏感项。
+
+# --- 软链：指向外部主线树 /mnt/build2/immortalwrt24.10，非本仓库内容 ---
+/build_dir
+/staging_dir
+/toolchain
+/tools
+/dl
+
+# --- 构建产物 / 镜像 / 文件系统镜像 ---
+/bin/
+/tmp/
+image/*.bin
+image/*.img
+image/*.sqfs
+image/kernel.bin
+
+# --- 解开的根目录树（素材，非源码；package/ 才是权威源）---
+image/base-rootfs/
+image/rootfs-unpacked/
+image/rootfs-unpacked2/
+
+# --- DTB 二进制产物（由 make_dtb_40m.py 生成；保留脚本与 .dtb 源可按需取消注释）---
+image/dtb-40m.dtb
+image/dtb-40m.6part.bak
+
+# --- 备份文件（.bak/.old/.orig）---
+*.bak
+*.bak-*
+*.old
+*.orig
+*~
+
+# --- 签名私钥与证书（公钥 key-build.pub 可保留）---
+/key-build
+/key-build.ucert
+/key-build.ucert.revoke
+
+# --- 本地配置备份 ---
+/.config.bak-*
+/.config.old
+
+# --- 常见临时/编辑器文件 ---
+*.swp
+*.swo
+.DS_Store
+__pycache__/
+*.pyc

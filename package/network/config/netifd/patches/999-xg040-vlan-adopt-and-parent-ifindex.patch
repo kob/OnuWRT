@@ -1,0 +1,74 @@
+--- a/vlandev.c
++++ b/vlandev.c
+@@ -58,6 +58,10 @@
+ 	struct blob_attr *vid;
+ 
+ 	struct vlandev_config config;
++
++	/* [xg040 2026-11-28] 该 vlan 设备是否由本进程创建；
++	 * 接管(adopt)厂商栈已建的 VLAN 时为 false，释放时不得删除它。 */
++	bool created;
+ };
+ 
+ static int
+@@ -154,7 +158,9 @@
+ vlandev_set_down(struct vlandev_device *mvdev)
+ {
+ 	mvdev->set_state(&mvdev->dev, false);
+-	system_vlandev_del(&mvdev->dev);
++	/* [xg040 2026-11-28] 只删除自己创建的 VLAN；接管的厂商设备保持原样 */
++	if (mvdev->created)
++		system_vlandev_del(&mvdev->dev);
+ 	device_release(&mvdev->parent);
+ 
+ 	return 0;
+@@ -163,15 +169,37 @@
+ static int
+ vlandev_set_up(struct vlandev_device *mvdev)
+ {
++	int ifindex;
+ 	int ret;
+ 
+ 	ret = device_claim(&mvdev->parent);
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	ret = system_vlandev_add(&mvdev->dev, mvdev->parent.dev, &mvdev->config);
+-	if (ret < 0)
++	/* [xg040 2026-11-28] 修复 1：父设备 ifindex 未解析时 IFLA_LINK 传 0，
++	 *   内核新建 VLAN 返回 EINVAL，整个 device 认领失败(DEVICE_CLAIM_FAILED)。
++	 *   典型场景：pon 由驱动注册、只被 config 引用，netifd claim 前不解析 ifindex。 */
++	if (mvdev->parent.dev && !mvdev->parent.dev->ifindex)
++		device_set_ifindex(mvdev->parent.dev, system_if_resolve(mvdev->parent.dev));
++	if (!mvdev->parent.dev || !mvdev->parent.dev->ifindex) {
++		ret = -1;
+ 		goto release;
++	}
++
++	/* [xg040 2026-11-28] 修复 2：内核已存在同名 VLAN（厂商栈私有 ioctl 建的
++	 *   veip0.46 等）时直接接管。system_vlandev_add 用 NLM_F_CREATE|NLM_F_EXCL，
++	 *   同号必 EEXIST，不接管就永远认领不上。 */
++	ifindex = system_if_resolve(&mvdev->dev);
++	if (ifindex > 0) {
++		device_set_ifindex(&mvdev->dev, ifindex);
++		mvdev->created = false;
++	} else {
++		ret = system_vlandev_add(&mvdev->dev, mvdev->parent.dev, &mvdev->config);
++		if (ret < 0)
++			goto release;
++		device_set_ifindex(&mvdev->dev, system_if_resolve(&mvdev->dev));
++		mvdev->created = true;
++	}
+ 
+ 	ret = mvdev->set_state(&mvdev->dev, true);
+ 	if (ret)
+@@ -180,7 +208,8 @@
+ 	return 0;
+ 
+ delete:
+-	system_vlandev_del(&mvdev->dev);
++	if (mvdev->created)
++		system_vlandev_del(&mvdev->dev);
+ release:
+ 	device_release(&mvdev->parent);
+ 	return ret;

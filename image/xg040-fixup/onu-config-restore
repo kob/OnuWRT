@@ -1,0 +1,104 @@
+#!/bin/sh
+# [xg040 v31] 应急配置回填 onu-config-restore
+# 从固化在只读 squashfs（pivot 后 /rom/usr/share/onu/config-baseline）的
+# 干净初始态快照，回填被插件污染的 /etc/config/* 与 /etc/lddla/bob.conf。
+# 基线在 /rom 只读层，插件在 overlay upper 上的改写污染不到它。
+# 与 firstboot 的区别：firstboot 清整个 upper（含所有未打包热修）；本脚本只
+# 精准覆盖基线清单里的文件，不动 host key / 自定义脚本 / 其它 upper 内容。
+#
+# 用法：
+#   onu-config-restore list                       列出可回填项
+#   onu-config-restore                            回填全部（需确认）
+#   onu-config-restore --yes                      回填全部，跳过确认
+#   onu-config-restore config/network             只回填 /etc/config/network
+#   onu-config-restore --yes config/network config/firewall
+
+BASE=/rom/usr/share/onu/config-baseline
+ALTBASE=/usr/share/onu/config-baseline
+BAKDIR=/fhbak
+YES=0
+MODE=
+ITEMS=
+
+say() { echo "[cfg-restore] $*"; }
+
+for a in "$@"; do
+    case "$a" in
+        --yes|-y) YES=1 ;;
+        list) MODE=list ;;
+        *) ITEMS="$ITEMS $a" ;;
+    esac
+done
+
+# 基线根：优先 /rom（只读干净层），否则 lower 透传路径
+SRC=$BASE
+[ -d "$SRC" ] || SRC=$ALTBASE
+if [ ! -d "$SRC" ]; then
+    say "ERROR: baseline not found at $BASE (squashfs /rom not mounted?)"
+    exit 1
+fi
+
+all_items() {
+    for f in "$SRC"/etc/config/*; do
+        [ -f "$f" ] || continue
+        echo "config/$(basename "$f")"
+    done
+    for f in "$SRC"/etc/lddla/*; do
+        [ -f "$f" ] || continue
+        echo "lddla/$(basename "$f")"
+    done
+}
+
+if [ "$MODE" = "list" ]; then
+    say "available baseline items:"
+    all_items
+    exit 0
+fi
+
+[ -n "$ITEMS" ] || ITEMS=$(all_items)
+
+for it in $ITEMS; do
+    [ -f "$SRC/etc/$it" ] || { say "ERROR: no baseline for $it"; exit 1; }
+done
+
+if [ "$YES" -ne 1 ]; then
+    say "about to OVERWRITE these with clean baseline:"
+    for it in $ITEMS; do echo "  /etc/$it"; done
+    echo -n "continue? [y/N] "
+    read -r ans
+    case "$ans" in
+        y|Y|yes|YES) ;;
+        *) say "aborted"; exit 0 ;;
+    esac
+fi
+
+# 回填前把当前（可能被污染的）配置打包快照，落 reserve/fhbak；未挂载则落 /tmp
+TS=$(date +%Y%m%d-%H%M%S)
+mkdir -p "$BAKDIR" 2>/dev/null
+SNAP=$BAKDIR/config-polluted-$TS.tgz
+if ! grep -q " $BAKDIR " /proc/mounts 2>/dev/null; then
+    SNAP=/tmp/config-polluted-$TS.tgz
+fi
+TARARG=
+for it in $ITEMS; do
+    [ -f "/etc/$it" ] && TARARG="$TARARG etc/$it"
+done
+if [ -n "$TARARG" ] && tar czf "$SNAP" -C / $TARARG 2>/dev/null; then
+    say "polluted config snapshot -> $SNAP"
+else
+    say "WARN: snapshot failed (nothing to back up?), continue anyway"
+fi
+
+# 执行回填
+n=0
+for it in $ITEMS; do
+    if cp -f "$SRC/etc/$it" "/etc/$it" 2>/dev/null; then
+        say "restored /etc/$it"
+        n=$((n+1))
+    else
+        say "WARN: failed /etc/$it"
+    fi
+done
+sync
+say "done: $n file(s) restored from clean baseline"
+say "NOTE: run 'reboot' (or restart network/firewall/dropbear) to apply."

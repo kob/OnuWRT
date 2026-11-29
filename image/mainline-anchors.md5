@@ -1,0 +1,7 @@
+# XG-040 主线锚点 md5（snapshot 2026-11-29）
+# 主线 pull 后用 verify 比对；DIFF 表示工程改动被冲掉，需人工 restore
+bce29cbdf63dd8c20309e8e9dcab1035  include/kernel-6.6
+04b5a0c3740be4a10aafd388c2cf4f58  target/linux/armsr/Makefile
+96a908dd65b409f94c562fda4ff60334  target/linux/armsr/config-6.6
+5d329fa0dce454621b3c4b7ec11c64da  feeds.conf.default
+71e025bb715a09d92df79b7244c0e489  target/linux/armsr/patches-6.6

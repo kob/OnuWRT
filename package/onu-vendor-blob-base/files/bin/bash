@@ -1,0 +1,4 @@
+#!/bin/sh
+# [onu 2026-11-28] busybox 无 bash applet，vendor 脚本(#!/bin/bash)直接执行会报
+#   'bash: applet not found'。用 sh 兼容层顶替，参数原样透传。
+exec /bin/sh "$@"

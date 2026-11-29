@@ -1,0 +1,9 @@
+5855F (hg5585f-ct) vendor blob package placeholder.
+
+Fill files/ from the original 5855F rootfsA:
+  lib/modules/           PON/EPON driver kmods
+  opt/vendor/6.6/lib/    fhdrv kmods + glibc compat libs
+  opt/vendor/6.6/bosa/   5855F BOSA tables (NOT xg040_*_512.bin)
+  configs/bosa/          model-specific BOSA config
+
+Only one onu-vendor-blob-* package may be selected at a time (CONFLICTS).

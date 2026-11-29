@@ -1,0 +1,601 @@
+#!/bin/sh
+
+# Airoha NPU Status RPC backend for LuCI (NPU + Frame Engine + Offload)
+# EN7581 adaptation: FOE/HNAT counters come from `hw_nat` dump via kernel log;
+# /sys/kernel/debug/ppe/* (MediaTek PPE debugfs) does not exist on this platform.
+
+. /lib/functions.sh
+
+HARDWARE_BLOCKED_FILE="/tmp/luci-airoha-npu.hardware-blocked"
+
+# Devices for the GRO toggle: physical LAN ports + the Internet PON WAN.
+# 本机上网 WAN = pon_1086_0_1（pon_<VID>_<idx>_<mode>，末位 0=bridge / 1=route）。
+# ⚠ 旧值 pon_41_0_1 是另一台机器(NBELB468D4FD)的接口，本机不存在。
+# ⚠ 换线路后上网 VID 会变，故该口不存在时回退到动态发现【路由型】pon_* 口
+#   （排除末位 0 的 IPTV 桥接口，避免对桥接口误开 GRO）。
+WAN_PON_DEV="pon_1086_0_1"
+
+# ethtool 位置因固件而异（本机由 pon-min 提供 /usr/sbin/ethtool，参考树亦在 /usr/sbin）。
+# 动态探测，避免依赖软链 —— 与 hw_nat 同手法。
+ETHTOOL_BIN=""
+for _c in /usr/sbin/ethtool /sbin/ethtool /usr/bin/ethtool; do
+	[ -x "$_c" ] && { ETHTOOL_BIN="$_c"; break; }
+done
+
+_gro_devs() {
+	local d devs="eth0 eth1 eth2 eth3"
+	if [ -e "/sys/class/net/$WAN_PON_DEV" ]; then
+		devs="$devs $WAN_PON_DEV"
+	else
+		for d in $(ls /sys/class/net 2>/dev/null); do
+			case "$d" in pon_[0-9]*_[0-9]*_1) devs="$devs $d" ;; esac
+		done
+	fi
+	echo "$devs"
+}
+
+# hw_nat 实际位置因固件而异（本机在 /sbin/hw_nat，原厂脚本写 /usr/bin/hw_nat）。
+# 动态探测，避免依赖软链 —— 软链在 squashfs 只读层上建不出来。
+HW_NAT_BIN=""
+for _c in /sbin/hw_nat /usr/bin/hw_nat /usr/sbin/hw_nat; do
+	[ -x "$_c" ] && { HW_NAT_BIN="$_c"; break; }
+done
+
+# Run a hardware probe behind a wall-clock deadline.
+# Prevents rpcd hang when devmem blocks in D-state.
+_run_with_deadline() {
+	local seconds="$1"
+	local tag="$2"
+	local output="/tmp/luci-airoha-npu.${tag}.$$.out"
+	local done="/tmp/luci-airoha-npu.${tag}.$$.done"
+	local child_file="/tmp/luci-airoha-npu.${tag}.$$.child"
+	local worker timer child rc
+	shift 2
+
+	[ -e "$HARDWARE_BLOCKED_FILE" ] && return 125
+	rm -f "$output" "$done" "$child_file"
+
+	(
+		"$@" >"$output" 2>/dev/null &
+		child=$!
+		printf '%s\n' "$child" >"$child_file"
+		wait "$child"
+		printf '%s\n' "$?" >"$done"
+	) >/dev/null 2>&1 &
+	worker=$!
+
+	sleep "$seconds" >/dev/null 2>&1 &
+	timer=$!
+
+	wait -n 2>/dev/null
+	if kill -0 "$worker" 2>/dev/null && kill -0 "$timer" 2>/dev/null; then
+		local elapsed=0
+		while [ "$elapsed" -lt "$seconds" ] && [ ! -e "$done" ]; do
+			sleep 1
+			elapsed=$((elapsed + 1))
+		done
+	fi
+
+	if [ -e "$done" ]; then
+		kill "$timer" 2>/dev/null; wait "$timer" 2>/dev/null
+		wait "$worker" 2>/dev/null
+		read -r rc <"$done" 2>/dev/null
+		if [ "${rc:-1}" -eq 0 ] && [ -s "$output" ]; then
+			cat "$output"
+			rm -f "$output" "$done" "$child_file"
+			return 0
+		fi
+		rm -f "$output" "$done" "$child_file"
+		return 1
+	fi
+
+	[ -s "$child_file" ] && { read -r child <"$child_file" 2>/dev/null; kill -9 "$child" 2>/dev/null; }
+	kill -9 "$worker" 2>/dev/null; wait "$worker" 2>/dev/null
+	kill "$timer" 2>/dev/null; wait "$timer" 2>/dev/null
+	rm -f "$output" "$done" "$child_file"
+	printf '%s\n' "$tag timed out" >"$HARDWARE_BLOCKED_FILE"
+	logger -t luci.airoha_npu "hardware probe '$tag' timed out after ${seconds}s; disabling hardware polling until reboot" 2>/dev/null
+	return 124
+}
+
+# HNAT offload accounting on EN7581.
+# The per-entry FOE table cannot be dumped safely: the vendor hw_nat dump
+# tool only emits it to the kernel log when a debug flag is set (star509:
+# that path is ineffective and must not run on the live device), and
+# deadline wrappers are forbidden there (star104). The single sanctioned
+# counter node is /proc/tc3162/hwnat_bandwidth (star606): a per-MAC
+# cumulative BYTE counter, one CSV row per MAC ("index,count1,count2,mac").
+# Reading it is side-effect free. The count of MAC rows with non-zero byte
+# counters is the real, monotonic signal that HW NAT offload is happening;
+# this replaces the always-zero dump.
+_HW_NAT_BW_NODE="/proc/tc3162/hwnat_bandwidth"
+
+_hw_nat_offload_read() {
+	[ -r "$_HW_NAT_BW_NODE" ] || return 1
+	cat "$_HW_NAT_BW_NODE" 2>/dev/null
+}
+
+
+# Timeout-protected hardware register read via devmem.
+# Returns register value on success, "0" on timeout/error.
+_devmem_read() {
+	local addr="$1"
+	local to="${2:-2}"
+	[ -e "$HARDWARE_BLOCKED_FILE" ] && { echo "0"; return 1; }
+	local val=$(_run_with_deadline "$to" devmem devmem "$addr")
+	echo "${val:-0}"
+	[ -n "$val" ]
+}
+
+_json_escape() {
+	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+_dt_compat() {
+	local c
+	for c in /tmp/sysinfo/board_name /proc/device-tree/compatible /sys/firmware/devicetree/base/compatible; do
+		[ -r "$c" ] || continue
+		tr '\0' '\n' < "$c" 2>/dev/null | head -1
+		return
+	done
+	echo "airoha an7581"
+}
+
+_dt_hex_cells() {
+	local file="$1"
+	[ -r "$file" ] || return 1
+	hexdump -v -e '4/1 "%02x" " "' "$file" 2>/dev/null
+}
+
+_dt_u32_at() {
+	local file="$1"
+	local idx="$2"
+	local cells
+	cells=$(_dt_hex_cells "$file") || return 1
+	set -- $cells
+	shift "$idx" 2>/dev/null || return 1
+	printf '%u\n' "$((0x$1))"
+}
+
+_fmt_hex32() {
+	printf '0x%08x' "$1"
+}
+
+_get_cpu_arch() {
+	local part impl
+	impl=$(awk -F': ' '/CPU implementer/ {print $2; exit}' /proc/cpuinfo 2>/dev/null)
+	part=$(awk -F': ' '/CPU part/ {print $2; exit}' /proc/cpuinfo 2>/dev/null)
+	case "$impl:$part" in
+		0x41:0xd03) echo "ARM Cortex-A53" ;;
+		*) awk -F': ' '/model name|Processor/ {print $2; exit}' /proc/cpuinfo 2>/dev/null ;;
+	esac
+}
+
+_get_cpu_temp() {
+	local zone type temp out
+
+	for zone in /sys/class/thermal/thermal_zone*; do
+		[ -r "$zone/temp" ] || continue
+		type=$(cat "$zone/type" 2>/dev/null)
+		case "$type" in
+			*[Cc][Pp][Uu]*|*[Ss][Oo][Cc]*|*[Tt][Hh][Ee][Rr][Mm]*)
+				temp=$(cat "$zone/temp" 2>/dev/null)
+				case "$temp" in
+					''|*[!0-9]*) ;;
+					*) [ "$temp" -gt 1000 ] && temp=$((temp / 1000)); [ "$temp" -gt 0 ] && { echo "${temp}.0°C"; return; } ;;
+				esac
+				;;
+		esac
+	done
+
+	if [ -x /usr/bin/cputemp_cmd ]; then
+		out=$(timeout 3 /usr/bin/cputemp_cmd 2>/dev/null | sed -n 's/.*temp=\[\([0-9][0-9]*\)\].*/\1/p' | head -1)
+		case "$out" in ''|0|*[!0-9]*) ;; *) echo "${out}.0°C"; return ;; esac
+	fi
+
+	echo "N/A"
+}
+
+_get_npu_fw() {
+	local f rel
+
+	for f in /proc/device-tree/soc/npu@1e900000/firmware-name /sys/firmware/devicetree/base/soc/npu@1e900000/firmware-name; do
+		[ -r "$f" ] || continue
+		rel=$(tr '\0' '\n' < "$f" 2>/dev/null | grep -m1 "rv32")
+		[ -n "$rel" ] && [ -f "/lib/firmware/$rel" ] && { echo "/lib/firmware/$rel"; return; }
+	done
+
+	for f in /userfs/npu_rv32.bin /lib/firmware/*npu*rv32*.bin /lib/firmware/*npu*.bin; do
+		[ -f "$f" ] && { echo "$f"; return; }
+	done
+}
+
+_get_npu_version() {
+	local fw="$1"
+	local ver size
+	[ -n "$fw" ] && [ -f "$fw" ] || { echo "Unknown"; return; }
+	ver=$(strings "$fw" 2>/dev/null | grep -oE '([0-9]+\.[0-9]+\.[0-9]+-)?TLB[0-9.]+[-_v0-9]*' | head -1)
+	[ -n "$ver" ] && { echo "$ver"; return; }
+	size=$(wc -c < "$fw" 2>/dev/null | tr -d ' ')
+	printf '%s' "$(basename "$fw")"
+	[ -n "$size" ] && printf ' (%s bytes)' "$size"
+	echo
+}
+
+_get_npu_device() {
+	local d
+	for d in /sys/bus/platform/drivers/airoha-npu/*.npu /sys/bus/platform/drivers/ecnt-npu/*.npu /sys/bus/platform/devices/*.npu /sys/devices/platform/*.npu; do
+		[ -e "$d" ] && { basename "$d"; return; }
+	done
+}
+
+_npu_loaded() {
+	[ -n "$1" ] && return 0
+	lsmod 2>/dev/null | awk '$1 == "npu" {found=1} END {exit found ? 0 : 1}'
+}
+
+_get_npu_clock() {
+	local f val
+	for f in /sys/kernel/debug/clk/npu/clk_rate /sys/kernel/debug/clk/npu/clk_rate; do
+		[ -r "$f" ] || continue
+		val=$(cat "$f" 2>/dev/null)
+		case "$val" in ''|*[!0-9]*) ;; *) echo "$val"; return ;; esac
+	done
+	echo 0
+}
+
+_get_npu_cores() {
+	local n
+	n=$(grep -c "npu_wdog" /proc/interrupts 2>/dev/null)
+	case "$n" in ''|0|*[!0-9]*) grep -c "airoha-npu-wdt" /proc/interrupts 2>/dev/null || echo 0 ;; *) echo "$n" ;; esac
+}
+
+_get_memory_regions() {
+	local regions="" start size end
+
+	if [ -r /sys/firmware/devicetree/base/reserved-memory/npu_binary@84000000/reg ]; then
+		start=$(_dt_u32_at /sys/firmware/devicetree/base/reserved-memory/npu_binary@84000000/reg 1 2>/dev/null)
+		size=$(_dt_u32_at /sys/firmware/devicetree/base/reserved-memory/npu_binary@84000000/reg 3 2>/dev/null)
+		if [ -n "$start" ] && [ -n "$size" ] && [ "$size" -gt 0 ]; then
+			end=$((start + size - 1))
+			regions="{\"name\":\"npu_binary\",\"start\":\"$(_fmt_hex32 "$start")\",\"end\":\"$(_fmt_hex32 "$end")\",\"size\":\"$((size / 1024)) KiB\"}"
+		fi
+	fi
+
+	if [ -z "$regions" ]; then
+		# XG2010G / econet,en7581 vendor DTS reserves this region for the RV32 NPU blob.
+		regions='{"name":"npu_binary","start":"0x84000000","end":"0x840fffff","size":"1024 KiB"}'
+	fi
+
+	printf '[%s]' "$regions"
+}
+
+_get_offload_counts() {
+	# EN7581: real offload signal from the per-MAC byte counters in
+	# /proc/tc3162/hwnat_bandwidth (star606). bound = MAC rows with at
+	# least one non-zero byte counter (active offload); total = all
+	# tracked MAC rows.
+	local dump n_total=0 n_bound=0
+	dump=$(_hw_nat_offload_read) || { printf '%s %s\n' 0 0; return; }
+	n_total=$(printf '%s\n' "$dump" | awk 'NR>1 && /,/ {n++} END{print n+0}')
+	n_bound=$(printf '%s\n' "$dump" | awk -F',' 'NR>1 && NF>=4 {c1=$2+0; c2=$3+0; if (c1>0||c2>0) m++} END{print m+0}')
+	printf '%s %s\n' "$n_bound" "$n_total"
+}
+
+
+_qdma_rx_rings() {
+	# Count RX rings bound to any interrupt for one /proc/qdma_{lan,wan}/ring_bind.
+	# Table rows: "idx  INT1 INT2 INT3 INT4"; stop at the IRQ_TX section.
+	awk '
+		/^Ring_Idx/ {tbl=1; next}
+		/^IRQ_TX/   {exit}
+		tbl && $1 ~ /^[0-9]+$/ { if ($2==1 || $3==1 || $4==1 || $5==1) n++ }
+		END { print n+0 }
+	' "$1" 2>/dev/null
+}
+
+get_status() {
+	# === NPU Status ===
+	local npu_fw npu_ver npu_loaded npu_device npu_clock npu_cores offload_bound offload_total offload_counts regions
+	npu_fw=$(_get_npu_fw)
+	npu_ver=$(_get_npu_version "$npu_fw")
+	npu_device=$(_get_npu_device)
+	if _npu_loaded "$npu_device"; then
+		npu_loaded="true"
+	else
+		npu_loaded="false"
+	fi
+	npu_clock=$(_get_npu_clock)
+	npu_cores=$(_get_npu_cores)
+	offload_counts=$(_get_offload_counts)
+	set -- $offload_counts
+	offload_bound="${1:-0}"
+	offload_total="${2:-0}"
+	regions=$(_get_memory_regions)
+
+	# Count online CPUs
+	local cpu_count=0
+	if [ -d "/sys/devices/system/cpu" ]; then
+		cpu_count=$(ls -d /sys/devices/system/cpu/cpu[0-9]* 2>/dev/null | wc -l)
+	fi
+
+	# CPU architecture info
+	local cpu_arch="$(_get_cpu_arch)"
+
+	# CPU temperature
+	local cpu_temp="$(_get_cpu_temp)"
+
+	local chip_id="$(cat /proc/tc3162/chip_id 2>/dev/null)"
+	local soc_compat="$(_dt_compat)"
+	[ -n "$chip_id" ] && soc_compat="${soc_compat} chip ${chip_id}"
+
+	# QDMA RX ring binding (real datapath state; counters procfs is empty here)
+	local qdma_lan_rings qdma_wan_rings
+	qdma_lan_rings=$(_qdma_rx_rings /proc/qdma_lan/ring_bind)
+	qdma_wan_rings=$(_qdma_rx_rings /proc/qdma_wan/ring_bind)
+
+	printf '{"npu_version":"%s","npu_loaded":%s,"npu_device":"%s","npu_clock":%d,"npu_cores":%d,"offload_bound":%d,"offload_total":%d,"memory_regions":%s,"cpu_count":%d,"cpu_arch":"%s","cpu_temp":"%s","soc_compat":"%s","qdma_lan_rings":%d,"qdma_wan_rings":%d}' \
+		"$(_json_escape "${npu_ver:-Unknown}")" "$npu_loaded" "$(_json_escape "${npu_device:-}")" "${npu_clock:-0}" "${npu_cores:-0}" "${offload_bound:-0}" "${offload_total:-0}" "$regions" \
+		"${cpu_count:-0}" "$(_json_escape "${cpu_arch:-}")" "$(_json_escape "${cpu_temp:-N/A}")" "$(_json_escape "${soc_compat:-}")" \
+		"${qdma_lan_rings:-0}" "${qdma_wan_rings:-0}"
+}
+
+get_ppe_entries() {
+	# EN7581: the per-entry FOE table cannot be dumped safely (star509).
+	# We expose the per-MAC offload accounting from /proc/tc3162/hwnat_bandwidth
+	# instead: one row per offloaded MAC with its cumulative byte counters.
+	local dump
+	dump=$(_hw_nat_offload_read) || { echo '{"entries":[]}'; return; }
+	printf '%s\n' "$dump" | awk '
+	BEGIN { printf "{\"entries\":["; first=1 }
+	NR>1 && /,/ {
+		n=split($0, f, ",")
+		if (n < 4) next
+		idx=f[1]; c1=f[2]+0; c2=f[3]+0; mac=f[4]
+		if (c1 == 0 && c2 == 0) next
+		sub(/[ \t]+$/, "", mac)
+		gsub(/\"/, "", mac)
+		if (first == 0) printf ","
+		first=0
+		printf "{\"index\":\"%s\",\"state\":\"bind\",\"type\":\"HNAT_MAC\",\"orig\":\"%s\",\"new_flow\":\"bytes=%d/%d\",\"eth\":\"\"}", idx, mac, c1, c2
+	}
+	END { printf "]}" }
+	'
+}
+
+
+get_token_info() {
+	local token_file="/sys/kernel/debug/ieee80211/phy0/mt76/token_info"
+
+	# Gather per-band WiFi station stats (count, retries, failures)
+	local sta_json="" band
+	for band in 0 1 2; do
+		local stats=$(
+			for iface in $(iw dev 2>/dev/null | awk '/Interface phy0\.'$band'-/{print $2}'); do
+				iw dev "$iface" station dump 2>/dev/null
+			done | awk '
+			BEGIN { n=0; tp=0; tr=0 }
+			/^Station/ { n++ }
+			/tx packets:/ { tp += $3 }
+			/tx retries:/ { tr += $3 }
+			END { printf "%d %d %d", n, tp, tr }'
+		)
+		set -- $stats
+		[ -n "$sta_json" ] && sta_json="${sta_json},"
+		sta_json="${sta_json}{\"band\":${band},\"count\":${1:-0},\"tx_packets\":${2:-0},\"tx_retries\":${3:-0}}"
+	done
+
+	if [ ! -f "$token_file" ]; then
+		printf '{"token_count":0,"token_size":0,"npu_active":false,"tx_queues":[],"station_counts":[%s]}' "$sta_json"
+		return
+	fi
+
+	awk -v stations="$sta_json" '
+	BEGIN {
+		tc=0; ts=0; npu=0
+		tq_n=0
+	}
+	/^  token_count:/ { tc=$2+0; ts=$4+0 }
+	/status:.*active/ { npu=1 }
+	/band [0-9]/ {
+		gsub(/\|/, " ")
+		for(i=1;i<=NF;i++) {
+			if($i=="band") tq_band[tq_n]=$(i+1)+0
+			if($i=="npu" || $i=="dma") tq_type[tq_n]=$i
+		}
+		cnt=0
+		for(i=1;i<=NF;i++) {
+			if($i ~ /^[0-9]+$/ && $(i-1)!="band") {
+				tq_v[tq_n,cnt++]=$i+0
+			}
+		}
+		tq_n++
+	}
+	END {
+		printf "{\"token_count\":%d,\"token_size\":%d,\"npu_active\":%s,\"tx_queues\":[", \
+			tc, ts, (npu?"true":"false")
+
+		for(i=0;i<tq_n;i++) {
+			if(i>0) printf ","
+			printf "{\"band\":%d,\"type\":\"%s\",\"ndesc\":%d,\"queued\":%d,\"head\":%d,\"tail\":%d}", \
+				tq_band[i], tq_type[i], tq_v[i,0], tq_v[i,1], tq_v[i,2], tq_v[i,3]
+		}
+
+		printf "],\"station_counts\":[%s]}", stations
+	}
+	' "$token_file" 2>/dev/null || printf '{"token_count":0,"token_size":0,"npu_active":false,"tx_queues":[],"station_counts":[%s]}' "$sta_json"
+}
+
+get_frame_engine_fallback() {
+	local pse_ports="" i
+	for i in 0 1 2 3 4 5 6 7 8 9; do
+		[ -n "$pse_ports" ] && pse_ports="${pse_ports},"
+		pse_ports="${pse_ports}{\"port\":${i},\"iq\":0,\"oq\":0,\"drops\":0}"
+	done
+	printf '{"pse_ports":[%s],"pse_used":0,"pse_free":0,' "$pse_ports"
+	printf '"gdm1":{"tx":0,"tx_drop":0,"rx":0,"rx_drop":0},'
+	printf '"gdm2":{"tx":0,"tx_drop":0,"rx":0,"rx_drop":0},'
+	printf '"gdm4":{"tx":0,"tx_drop":0,"rx":0,"rx_drop":0},'
+	printf '"cdm1":{"tx":0,"rx_cpu":0,"rx_hwf":0,"rx_cpu_drop":0,"rx_hwf_drop":0},'
+	printf '"cdm2":{"tx":0,"rx_cpu":0,"rx_hwf":0,"rx_cpu_drop":0,"rx_hwf_drop":0}}'
+}
+
+get_frame_engine() {
+	# EN7581: the devmem PSE/GDM register map below (0x1fb5xxxx) belongs to
+	# MediaTek platforms; reading it here yields garbage. Return neutral zeros
+	# until the Airoha counter map (/proc/tc3162/gsw_mib*, eth_stats) is wired in.
+	get_frame_engine_fallback
+}
+
+# ── Real acceleration toggles (EN7581 vendor stack) ──
+# 1) Multicast HW acceleration: `hw_nat -V 0/1` (vendor boot default is 1,
+#    set by sdk_moudles.sh). The engine has no readback, so the desired state
+#    is persisted in /etc/config/airoha_npu and re-applied at boot by
+#    /etc/init.d/xg040-accel (START=99, after the vendor chain).
+# 2) GRO receive aggregation on LAN ports + PON WAN via ethtool: fully
+#    readable and writable, so the runtime state is the truth.
+
+get_multicast_accel() {
+	local v
+	v=$(uci -q get airoha_npu.accel.multicast 2>/dev/null)
+	case "$v" in 1|0) ;; *) v=1 ;; esac
+	printf '{"enabled":%d}' "$v"
+}
+
+set_multicast_accel() {
+	local enabled
+	enabled=$(echo "$1" | jsonfilter -e "@.enabled" 2>/dev/null)
+	[ -z "$enabled" ] && enabled="0"
+	case "$enabled" in 0|1) ;; *) echo '{"error":"enabled must be 0 or 1"}'; return ;; esac
+	if [ -z "$HW_NAT_BIN" ]; then
+		echo '{"error":"hw_nat tool not found"}'
+		return
+	fi
+	if ! "$HW_NAT_BIN" -V "$enabled" >/dev/null 2>&1; then
+		echo '{"error":"hw_nat -V rejected the value"}'
+		return
+	fi
+	uci -q set airoha_npu.accel.multicast="$enabled" 2>/dev/null
+	uci -q commit airoha_npu 2>/dev/null
+	printf '{"result":"ok","enabled":%d}' "$enabled"
+}
+
+_gro_state_one() {
+	local out
+	out=$("$ETHTOOL_BIN" -k "$1" 2>/dev/null | grep -m1 '^generic-receive-offload:')
+	case "$out" in *on) echo 1 ;; *) echo 0 ;; esac
+}
+
+get_gro_accel() {
+	local dev on all=1 out="" first=1
+	# ethtool 不在位时保持 JSON 形状，不要吐半截 devices
+	if [ -z "$ETHTOOL_BIN" ]; then
+		printf '{"enabled":0,"devices":{}}'
+		return
+	fi
+	for dev in $(_gro_devs); do
+		[ -e "/sys/class/net/$dev" ] || continue
+		on=$(_gro_state_one "$dev")
+		[ "$on" = "1" ] || all=0
+		if [ "$first" = "1" ]; then first=0; else out="$out,"; fi
+		out="$out\"$dev\":$on"
+	done
+	printf '{"enabled":%d,"devices":{%s}}' "$all" "$out"
+}
+
+set_gro_accel() {
+	local enabled gword="off" dev fails=""
+	enabled=$(echo "$1" | jsonfilter -e "@.enabled" 2>/dev/null)
+	[ -z "$enabled" ] && enabled="0"
+	case "$enabled" in 0|1) ;; *) echo '{"error":"enabled must be 0 or 1"}'; return ;; esac
+	[ "$enabled" = "1" ] && gword="on"
+	if [ ! -x "$ETHTOOL_BIN" ]; then
+		echo '{"error":"ethtool not found"}'
+		return
+	fi
+	for dev in $(_gro_devs); do
+		[ -e "/sys/class/net/$dev" ] || continue
+		"$ETHTOOL_BIN" -K "$dev" gro "$gword" >/dev/null 2>&1 || fails="$fails $dev"
+	done
+	uci -q set airoha_npu.accel.gro="$enabled" 2>/dev/null
+	uci -q commit airoha_npu 2>/dev/null
+	if [ -n "$fails" ]; then
+		printf '{"error":"failed on:%s"}' "$fails"
+	else
+		printf '{"result":"ok","enabled":%d}' "$enabled"
+	fi
+}
+
+get_flow_offload() {
+	# EN7581: HW NAT is enabled when the hw_nat.ko engine is loaded (it is
+	# loaded at boot by the vendor chain and auto-binds conntrack flows into
+	# the FOE table). The OpenWrt UCI flow_offloading path does not exist here.
+	if lsmod 2>/dev/null | awk '$1 == "hw_nat" {found=1} END {exit found ? 0 : 1}'; then
+		printf '{"enabled":1}'
+	else
+		printf '{"enabled":0}'
+	fi
+}
+
+set_flow_offload() {
+	local enabled
+	enabled=$(echo "$1" | jsonfilter -e "@.enabled" 2>/dev/null)
+	[ -z "$enabled" ] && enabled="0"
+	if [ "$enabled" = "1" ]; then
+		if lsmod 2>/dev/null | awk '$1 == "hw_nat" {found=1} END {exit found ? 0 : 1}'; then
+			printf '{"result":"ok","enabled":1}'
+		else
+			echo '{"error":"hw_nat engine module is not loaded"}'
+		fi
+	else
+		# The HNAT engine is built into the eth driver dependency chain; there
+		# is no clean runtime switch to disable it on this platform.
+		echo '{"error":"EN7581: HNAT engine has no runtime off switch (built into eth driver)"}'
+	fi
+}
+
+case "$1" in
+	list)
+		echo '{"getStatus":{},"getPpeEntries":{},"getTokenInfo":{},"getFrameEngine":{},"getMulticastAccel":{},"setMulticastAccel":{"enabled":"int"},"getGroAccel":{},"setGroAccel":{"enabled":"int"},"getFlowOffload":{},"setFlowOffload":{"enabled":"int"}}'
+		;;
+	call)
+		case "$2" in
+			getStatus)
+				get_status
+				;;
+			getPpeEntries)
+				get_ppe_entries
+				;;
+			getTokenInfo)
+				get_token_info
+				;;
+			getFrameEngine)
+				get_frame_engine
+				;;
+			getMulticastAccel)
+				get_multicast_accel
+				;;
+			setMulticastAccel)
+				read input
+				set_multicast_accel "$input"
+				;;
+			getGroAccel)
+				get_gro_accel
+				;;
+			setGroAccel)
+				read input
+				set_gro_accel "$input"
+				;;
+			getFlowOffload)
+				get_flow_offload
+				;;
+			setFlowOffload)
+				read input
+				set_flow_offload "$input"
+				;;
+			*)
+				echo '{"error":"Invalid method"}'
+				;;
+		esac
+		;;
+esac

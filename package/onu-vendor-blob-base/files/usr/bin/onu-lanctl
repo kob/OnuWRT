@@ -1,0 +1,292 @@
+#!/bin/sh
+# ===== NETIFD_TAKEOVER_NOTE =====
+# 本固件已切到 netifd 接管 br-lan：开机不再调用本脚本建桥。
+# 保留本文件仅供手工排查/临时修复；LuCI/守护均不应在开机链调用 apply。
+# ===================================
+# ============================================================================
+# onu-lanctl —— XG040 LAN 二层管理（建桥 / 端口 / 状态），唯一真源
+# ----------------------------------------------------------------------------
+# 设计分工（用户 2026-11-18 定案）:
+#   · ONU 设置（本脚本 + luci.xg040lan）管二层：br-lan 建桥、四口入桥、
+#     父口 eth up、vport_enable、carrier 修复、端口开关。
+#   · OpenWrt 网络（netifd / /etc/config/network）只管三层：IP / DHCP / DNS。
+#     network.lan.device = br-lan（外部设备），**不写 config device** ——
+#     写 config device 会让 netifd 试图自己建桥，触发厂商内核
+#     CONFIG_BRIDGE_VLAN_FILTERING=n 的 -EOPNOTSUPP（netifd 日志 -10），删桥失败。
+#   · v34 补强：桥建好后用 netifd 官方热插链
+#     `ubus call network.interface.lan add_device '{"name":"br-lan","link-ext":true}'`
+#     把外部桥显式认领进 netifd，避免开机 NO_DEVICE 缓存；三层全部由 netifd 下发。
+#
+# 为什么独立成脚本（不塞进 3960 行的 xg040-ctl）:
+#   rcS 开机链与 LuCI 网页必须走**同一份**建桥逻辑，否则两边漂移。
+#   独立文件 → rcS §4d 调 `onu-lanctl apply`，网页 rpcd 也调它。
+#
+# 环境（复刻已真机验证的 rcS.v30b，保证 `ip` / `brctl` 行为一致）:
+#   PATH 里 /opt/vendor/6.6/bin、/fhrom/bin 优先；用 glibc-run
+#   而非 LD_LIBRARY_PATH（不污染系统命令，对齐厂商 wrapper 约定）。
+#
+# 命令:
+#   status                 只读：桥 / 端口 / 父口 / vport / 三层 IP / 守护状态（行协议）
+#   apply                  幂等建桥 + 四口入桥 + 父口 eth up + vport + 四口 up
+#   reset                  先摘四口删桥再 apply（会短暂断管理，慎用）
+#   port <ethX> <up|down>  单口链路开关（不删桥成员）
+#   netifd-restart          清 netifd 进程内 NO_DEVICE 缓存（procd 拉起）
+#   watch                  查二层守护运行状态
+#   watch-start/watch-stop  启动 / 停止二层守护（防止 fhomci 运行期摘口）
+#
+# 行协议（status，供 rpcd 解析成 JSON）:
+#   BR|exists|operstate|mac|admin|portcount|ports
+#   PORT|dev|exists|master|operstate|admin|rx_bytes|tx_bytes|carrier|speed|duplex  [PORT_CARRIER_V1][PORT_SPEED_V1]
+#   PARENT|eth|exists|operstate|admin
+#   VPORT|value
+#   CFGIP|uci network.lan.ipaddr
+#   WATCH|running|pid        （二层守护 v31 方案A）
+#   INFO|key=value        （附加信息：内核 bridge 支持、stp 等）
+# ============================================================================
+
+export PATH=/fhrom/fhshell:/userfs/bin:/opt/vendor/6.6/bin:/fhrom/bin:/usr/bin:/usr/sbin:/bin:/sbin
+export TZ=CST-8
+
+BR=br-lan
+PORTS="eth0 eth1 eth2 eth3"
+# PON 桥接上行口：默认关闭。真机 br0 里虽有 veip0.45，但实测 RX=0/TX=6
+# （仅启动探测），当前业务走 veip0.1025 PPPoE；只有 OLT 下发 VLAN45 桥业务时
+# 才需要 `uci set onu-66.main.lan_bridge_upstream='veip0.45'`。空/不存在即跳过。
+UPSTREAM=$(uci -q get onu-66.main.lan_bridge_upstream 2>/dev/null)
+DEF_MAC=e0:3d:a6:5e:83:e1
+
+log() { logger -t onu-lanctl "$*" 2>/dev/null; }
+out() { printf '%s\n' "$*"; }
+
+# 找可执行命令（ip 优先 vendor 位，与 rcS 同）
+find_cmd() {
+	for _p in /opt/vendor/6.6/bin /fhrom/bin /usr/sbin /sbin /usr/bin /bin; do
+		[ -x "$_p/$1" ] && { echo "$_p/$1"; return 0; }
+	done
+	echo "$1"
+}
+IP=$(find_cmd ip)
+BRCTL=$(find_cmd brctl)
+IFCFG=$(find_cmd ifconfig)
+
+dev_exists() { [ -d "/sys/class/net/$1" ]; }
+
+sysval() { cat "/sys/class/net/$1/$2" 2>/dev/null | tr -d '\r\n\t '; }
+
+# admin up 判定: flags 十六进制末位为奇数即 IFF_UP
+admin_state() {
+	_fl=$(sysval "$1" flags)
+	case "$_fl" in
+		"" ) echo unknown ;;
+		*1|*3|*5|*7|*9|*b|*B|*d|*D|*f|*F) echo up ;;
+		*) echo down ;;
+	esac
+}
+
+bridge_master_of() {
+	[ -L "/sys/class/net/$1/master" ] || { echo "-"; return 0; }
+	_bm=$(basename "$(readlink "/sys/class/net/$1/master" 2>/dev/null)" 2>/dev/null)
+	echo "${_bm:--}"
+}
+
+lan_mac() {
+	_m=$(uci -q get network.lan.macaddr 2>/dev/null)
+	[ -z "$_m" ] && _m=$(uci -q get xg040.main.br_mac 2>/dev/null)
+	[ -z "$_m" ] && _m=$DEF_MAC
+	echo "$_m"
+}
+
+# ---------------------------------------------------------------------------
+# apply: 幂等建桥 + 收口。开机与网页共用，可反复调用。
+# ---------------------------------------------------------------------------
+cmd_apply() {
+	# ① 父口 eth up + vport_enable（5585F 6.6 原厂 traffic.sh CF 分支同款，
+	#    carrier 竞态修正；rcS §1e' 已做一次，这里再做是幂等兜底）
+	if dev_exists eth; then
+		"$IFCFG" eth 0.0.0.0 2>/dev/null
+		"$IFCFG" eth up 2>/dev/null
+	fi
+	[ -e /proc/tc3162/vport_enable ] && echo 1 > /proc/tc3162/vport_enable 2>/dev/null
+
+	# ② 建空桥（不存在才建；存在则复用，绝不做先删后建）
+	if ! dev_exists "$BR"; then
+		"$IP" link add "$BR" type bridge 2>/dev/null \
+			|| "$BRCTL" addbr "$BR" 2>/dev/null \
+			|| { out "ERROR: 建桥失败（ip link add / brctl addbr 均失败）"; log "apply: bridge create FAILED"; return 1; }
+		log "bridge created"
+	fi
+
+	# ③ 四口 + PON 桥接上行口入桥（幂等：已在目标桥则跳过；别的桥先 nomaster）
+	for p in $PORTS $UPSTREAM; do
+		dev_exists "$p" || { [ "$p" = "$UPSTREAM" ] || out "SKIP: $p 不存在"; continue; }
+		_cur=$(bridge_master_of "$p")
+		if [ "$_cur" = "$BR" ]; then continue; fi
+		[ "$_cur" != "-" ] && "$IP" link set "$p" nomaster 2>/dev/null
+		"$IP" link set "$p" master "$BR" 2>/dev/null \
+			|| "$BRCTL" addif "$BR" "$p" 2>/dev/null \
+			|| out "WARN: $p 入桥失败"
+	done
+
+	# ④ MAC + 四口 up + 桥 up（rcS §4c/§4d 收尾）
+	"$IP" link set "$BR" address "$(lan_mac)" 2>/dev/null
+	for p in $PORTS; do "$IFCFG" "$p" up 2>/dev/null; done
+	[ -n "$UPSTREAM" ] && dev_exists "$UPSTREAM" && "$IP" link set "$UPSTREAM" up 2>/dev/null
+	"$IP" link set "$BR" up 2>/dev/null
+
+	# ⑤ v34: 显式把外部桥交给 netifd 认领（官方热插链，清 NO_DEVICE 缓存）
+	if command -v ubus >/dev/null 2>&1; then
+		ubus call network.interface.lan add_device \
+			'{"name":"br-lan","link-ext":true}' >/dev/null 2>&1 \
+			&& log "netifd add_device br-lan (link-ext=true) OK" \
+			|| log "netifd add_device 未生效（接口未起或 ubus 不可用）"
+	fi
+
+	_ports=$(ls /sys/class/net/"$BR"/brif/ 2>/dev/null | tr '\n' ' ')
+	out "OK: $BR up (ports: $_ports)"
+	log "apply done (ports: $_ports)"
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# reset: 强制重建（先摘四口、删桥，再 apply）。会短暂断管理，前端需提示。
+# ---------------------------------------------------------------------------
+cmd_reset() {
+	if dev_exists "$BR"; then
+		for p in $PORTS $UPSTREAM; do
+			[ "$(bridge_master_of "$p")" = "$BR" ] && "$IP" link set "$p" nomaster 2>/dev/null
+		done
+		"$IP" link set "$BR" down 2>/dev/null
+		"$IP" link del "$BR" 2>/dev/null || "$BRCTL" delbr "$BR" 2>/dev/null
+		log "bridge removed for reset"
+	fi
+	cmd_apply
+	_rc=$?
+	[ $_rc -eq 0 ] && out "提示: 若重建后 LAN 仍拿不到 IP（netifd NO_DEVICE 缓存），点页面「重启网络守护」。"
+	return $_rc
+}
+
+# ---------------------------------------------------------------------------
+# port <ethX> <up|down>: 单口链路开关，不动桥成员
+# ---------------------------------------------------------------------------
+cmd_port() {
+	_p=$1; _a=$2
+	case "$_p" in eth[0-3]) ;; *) out "ERROR: 端口只能是 eth0..eth3"; return 1;; esac
+	case "$_a" in up|down) ;; *) out "ERROR: 动作只能是 up|down"; return 1;; esac
+	dev_exists "$_p" || { out "ERROR: $_p 不存在"; return 1; }
+	"$IFCFG" "$_p" "$_a" 2>/dev/null
+	out "OK: $_p $_a"
+	log "port $_p $_a"
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# netifd-restart: 清 netifd 进程内 NO_DEVICE 缓存（唯一有效手段，procd 会拉起）
+# ---------------------------------------------------------------------------
+cmd_netifd_restart() {
+	killall netifd 2>/dev/null
+	sleep 2
+	if pidof netifd >/dev/null 2>&1; then
+		out "OK: netifd 已重启（procd 拉起），LAN 应重新认领 br-lan。"
+	else
+		out "WARN: netifd 未自动拉起，请检查 procd；必要时 /etc/init.d/network restart。"
+	fi
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# watch / watch-start / watch-stop: 二层守护控制（v31 方案A）
+# ---------------------------------------------------------------------------
+WATCH=/usr/bin/onu-lan-watch
+WATCH_PIDF=/var/run/onu-lan-watch.pid
+
+cmd_watch() {
+	_p=$(cat "$WATCH_PIDF" 2>/dev/null)
+	if [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null; then
+		out "RUNNING: onu-lan-watch pid=$_p"
+	else
+		out "STOPPED: onu-lan-watch（未运行）"
+	fi
+	return 0
+}
+
+cmd_watch_start() {
+	_p=$(cat "$WATCH_PIDF" 2>/dev/null)
+	if [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null; then
+		out "OK: 守护已在运行 pid=$_p"
+		return 0
+	fi
+	[ -x "$WATCH" ] || { out "ERROR: $WATCH 不存在或不可执行"; return 1; }
+	nohup "$WATCH" >/dev/null 2>&1 &
+	sleep 1
+	_p=$(cat "$WATCH_PIDF" 2>/dev/null)
+	out "OK: 守护已启动 pid=${_p:-?}（首延迟45s后开始巡检）"
+	log "watch started via ctl"
+	return 0
+}
+
+cmd_watch_stop() {
+	killall onu-lan-watch 2>/dev/null
+	rm -f "$WATCH_PIDF" 2>/dev/null
+	out "OK: 守护已停止"
+	log "watch stopped via ctl"
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# status: 只读快照（行协议）
+# ---------------------------------------------------------------------------
+cmd_status() {
+	if dev_exists "$BR"; then
+		_ex=1
+		_pc=$(ls /sys/class/net/"$BR"/brif/ 2>/dev/null | wc -l)
+		_pl=$(ls /sys/class/net/"$BR"/brif/ 2>/dev/null | tr '\n' ' ')
+		out "BR|$BR|1|$(sysval "$BR" address)|$(admin_state "$BR")|$_pc|$_pl"
+		out "BR|operstate|$(sysval "$BR" operstate)"
+	else
+		out "BR|$BR|0|-|-|0|"
+	fi
+	for p in $PORTS; do
+		if dev_exists "$p"; then
+			_rx=$(cat /sys/class/net/"$p"/statistics/rx_bytes 2>/dev/null)
+			_tx=$(cat /sys/class/net/"$p"/statistics/tx_bytes 2>/dev/null)
+			out "PORT|$p|1|$(bridge_master_of "$p")|$(sysval "$p" operstate)|$(admin_state "$p")|${_rx:-0}|${_tx:-0}|$(sysval "$p" carrier)|$(sysval "$p" speed)|$(sysval "$p" duplex)"
+		else
+			out "PORT|$p|0|-|-|-|0|0|0|-|-"
+		fi
+	done
+	if dev_exists eth; then
+		out "PARENT|eth|1|$(sysval eth operstate)|$(admin_state eth)"
+	else
+		out "PARENT|eth|0|-|-"
+	fi
+	if [ -n "$UPSTREAM" ]; then
+		out "UPSTREAM|$UPSTREAM|$(dev_exists "$UPSTREAM" && echo 1 || echo 0)|$(bridge_master_of "$UPSTREAM")"
+	fi
+	out "VPORT|$(cat /proc/tc3162/vport_enable 2>/dev/null | tr -d '\r\n\t ')"
+	out "CFGIP|$(uci -q get network.lan.ipaddr 2>/dev/null)"
+	out "CFGPROTO|$(uci -q get network.lan.proto 2>/dev/null)"
+	_wp=$(cat "$WATCH_PIDF" 2>/dev/null)
+	if [ -n "$_wp" ] && kill -0 "$_wp" 2>/dev/null; then
+		out "WATCH|1|$_wp"
+	else
+		out "WATCH|0|-"
+	fi
+	# 内核 bridge 能力提示（判 netifd 建桥 -10 根因是否仍成立）
+	if grep -q 'CONFIG_BRIDGE_VLAN_FILTERING=y' /proc/config.gz 2>/dev/null; then :; fi
+	out "INFO|kernel=$(uname -r)"
+}
+
+case "$1" in
+	bind) shift; exec /usr/bin/onu-lan-bind.sh "$@" ;;
+	status)  cmd_status ;;
+	apply)   cmd_apply ;;
+	reset)   cmd_reset ;;
+	port)    shift; cmd_port "$@" ;;
+	netifd-restart) cmd_netifd_restart ;;
+	watch)   cmd_watch ;;
+	watch-start)  cmd_watch_start ;;
+	watch-stop)   cmd_watch_stop ;;
+	*)
+		echo "用法: $0 {status|apply|reset|port <ethX> <up|down>|netifd-restart|watch|watch-start|watch-stop}" >&2
+		exit 1 ;;
+esac

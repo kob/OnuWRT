@@ -1,0 +1,22 @@
+#!/bin/sh
+# glibc-run —— 厂商 glibc 程序显式 loader 包装（musl 底座兼容）
+# 用法: glibc-run <glibc 程序> [args...]
+# 支持裸名：按 PATH 解析到绝对路径后交给 loader（loader 不认裸名, 会当成库名报错）
+LD=/opt/vendor/6.6/lib/ld-linux-aarch64.so.1
+[ -x "$LD" ] || LD=/lib/ld-linux-aarch64.so.1
+PROG="$1"
+case "$PROG" in
+    /*) ;;
+    *)
+        _found=""
+        _IFS="$IFS"; IFS=:
+        for _d in $PATH; do
+            [ -n "$_d" ] || _d=.
+            if [ -x "$_d/$PROG" ]; then _found="$_d/$PROG"; break; fi
+        done
+        IFS="$_IFS"
+        [ -n "$_found" ] && PROG="$_found"
+        ;;
+esac
+shift
+exec "$LD" --library-path /opt/vendor/6.6/lib:/fhrom/lib:/usr/lib:/lib "$PROG" "$@"

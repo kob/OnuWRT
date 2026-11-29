@@ -1,0 +1,1738 @@
+#!/usr/bin/env lua
+---
+-- rpcd 插件: luci.onu —— ONU PON 原厂链的 ubus 后端（LuCI2）
+--
+-- 协议（与 rpcd 官方 lua 插件一致）:
+--   luci.onu list          -> 输出 { method = { args } }
+--   luci.onu call <method> -> 从 stdin 读 JSON 参数 -> 输出 JSON 结果
+--
+-- 数据来源:
+--   getStatus    -> require "luci.onu_ponlib".collect_status()（结构化，唯一真 JSON 源）
+--   其余读方法   -> /usr/bin/onu-ctl <cmd>（shell，输出为文本）
+--   写方法       -> /usr/bin/onu-ctl <cmd> <args>
+--
+-- ⚠️ 安全: runCommand 只执行 CMDPAT 白名单内的命令。
+--    老架构的 action_run 允许 POST 任意命令（无 acl 时 = 未授权 RCE），
+--    这里改成白名单 + acl.d/luci-app-onu.json 双重约束。
+---
+
+local json = require "luci.jsonc"
+local sys  = require "luci.sys"
+local fs   = require "nixio.fs"   -- ★ 真值判定: fs.access(/sys/class/net/<dev>)
+
+local CTL = "/usr/bin/onu-ctl"
+
+----------------------------------------------------------------------
+-- 工具
+----------------------------------------------------------------------
+
+-- 清洗用户输入: 去掉 shell 危险字符与空白（对齐原 controller 的 clean()）
+local function clean(v)
+	if v == nil then return nil end
+	v = tostring(v):gsub('[%c%s"\'`\\;$|&<>()!#*?%[%]{}]', "")
+	if v == "" then return nil end
+	return v
+end
+
+-- 清洗"值"输入: 只去控制字符（换行/制表等会破坏 uci 文件与行式读取）。
+-- 【为什么不能用 clean()】clean() 的字符白名单会把 ! # * ? ( ) 等**静默删掉**,
+--   而这些字符在"必须保真"的值里完全合法 —— 典型: PPPoE 密码、LOID 密码、WAN 账号。
+--   曾因此把用户设的密码悄悄改成另一个密码。注入面由 q() 的单引号转义负责,
+--   值这一侧不需要字符白名单。
+local function vclean(v)
+	if v == nil then return nil end
+	v = tostring(v):gsub("[%c]", "")
+	if v == "" then return nil end
+	return v
+end
+
+local function q(s)
+	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+-- 执行 shell，返回去尾空白的输出
+local function sh(cmd)
+	return (sys.exec(cmd .. " 2>&1") or ""):gsub("%s+$", "")
+end
+
+-- ★ 带回退码执行(2026-10-07): sh() 只拿 stdout、**丢 exit code**
+--   ⇒ 任何 ctl 失败都只回 output, 前端拿不到 error 字段 ⇒ 一律显示"已创建"。
+--   用法: local out, rc = sh_rc(cmd)  rc ~= 0 即失败(nil = 取不到, 不伪造成功)。
+local function sh_rc(cmd)
+	-- [fix 2026-11-19] 原实现只 return out, 而所有调用点都写 local out, code = sh_rc(...)
+	-- => code 恒为 nil => tonumber(nil)=nil => 前端拿到 code=-1, 命令成功也显示失败。
+	-- 这里把退出码随输出一起带回来 (不依赖 sys.exec 是否返回第二值)。
+	local raw = sys.exec("{ " .. cmd .. "; } 2>&1; echo \"__ONU_RC=$?\"") or ""
+	local rc = tonumber(raw:match("__ONU_RC=(%d+)%s*$"))
+	raw = raw:gsub("\n?__ONU_RC=%d+%s*$", "")
+	return (raw:gsub("%s+$", "")), rc
+end
+
+-- ★ 判设备真值(2026-10-07, MEMORY 铁律: 判成功要用设备/文件真值, 不信 rc)
+--   官方 rpcd 插件 luci.fs 的 fs.access 读 /sys/class/net/<dev>。
+--   用于建网口这类动作的复核 —— 失败时【不写持久化配置】,
+--   否则开机 vlanif_restore 会反复重试同一个必然失败的动作。
+local function netdev_exists(dev)
+	if not dev or dev == "" then return false end
+	dev = tostring(dev)
+	if dev:match("[^%w_%.%%-]") then return false end   -- 防路径穿越
+	return fs.access("/sys/class/net/" .. dev) == true
+end
+
+-- ★ 带回退码执行(2026-10-07 新增)
+--   sh() 只拿 stdout、**丢 exit code** ⇒ 任何 ctl 失败都只回 output,
+--   前端拿不到 error 字段 ⇒ 一律显示"已创建"。而 `cmd 2>/dev/null` 吞 stderr
+--   + 上游不复核 ⇒ 页面报"已建"而设备上根本没有该接口。
+--   用法: local out, rc = sh_rc(cmd)   rc ~= 0 即失败。
+local function sh_rc(cmd)
+	-- [fix 2026-11-19] 本机 luci.sys.exec 只返回 stdout(不回退出码) => 原实现 code 恒 nil
+	-- => 所有写操作前端都拿到 code=-1, 命令成功也显示失败。
+	-- 用哨兵行把 $? 随输出一起带回来, 再从输出尾部抠掉。
+	local raw = sys.exec("{ " .. cmd .. "; } 2>&1; echo \"__ONU_RC=$?\"") or ""
+	local rc = tonumber(raw:match("__ONU_RC=(%d+)%s*$"))
+	raw = raw:gsub("\n?__ONU_RC=%d+%s*$", "")
+	return (raw:gsub("%s+$", "")), rc
+end
+
+-- ★ 判设备真值(2026-10-07 新增, MEMORY 铁律: 判成功要用设备/文件真值, 不信 rc)
+--   用官方 rpcd 插件 luci.fs(fs.access) 读 /sys/class/net/<dev>。
+local function netdev_exists(dev)
+	if not dev or dev == "" then return false end
+	dev = tostring(dev)
+	if dev:match("[^%w_%.%-]") then return false end   -- 防路径穿越
+	local ok = fs.access("/sys/class/net/" .. dev)
+	return ok == true
+end
+
+-- [2026-11-25] PON 模式判定：EPON 用 pon 口, GPON/XGPON 用 veip0。
+--   sys_xpon_mode: 2|3|4|12 = EPON; 取不到再回退 ritool getsysponmode。
+local function pon_is_epon()
+	local m = sh("cat /proc/tc3162/sys_xpon_mode 2>/dev/null"):gsub("%s+", "")
+	if m == "2" or m == "3" or m == "4" or m == "12" then return true end
+	local rm = sh("ritool getsysponmode 2>/dev/null"):lower()
+	if rm:match("xepon") then return true end
+	if rm:match("epon") and not rm:match("xgpon") then return true end
+	return false
+end
+
+local function uplink_dev()
+	if pon_is_epon() then return "pon" end
+	return "veip0"
+end
+
+-- [2026-11-25] ritool 在本镜像不存在（sh: ritool: not found）。模式文本改用
+--   /proc/tc3162/sys_xpon_mode（驱动当前模式），无此节点再按 cmdline onu_type 高 4 位推断。
+local pon_mode_names = {
+	[1] = "GPON", [2] = "1G-EPON", [3] = "10G/1G-EPON（XEPON 不对称）",
+	[4] = "10G/10G-EPON（XEPON 对称）", [5] = "1G/1G-EPON", [6] = "XGPON",
+	[7] = "XGSPON", [8] = "NGPON2 10G/10G", [9] = "NGPON2 10G/2G",
+	[10] = "NGPON2 2G/2G", [11] = "GPON-SYM", [12] = "TURBO-EPON",
+}
+local function pon_mode_text()
+	local m = sh("cat /proc/tc3162/sys_xpon_mode 2>/dev/null"):gsub("%s+", "")
+	local nm = pon_mode_names[tonumber(m)]
+	if not nm then
+		local ot = sh("cat /proc/cmdline 2>/dev/null"):match("onu_type=0?[xX]?(%x+)")
+		local b = ot and tonumber(ot, 16)
+		if b then nm = pon_mode_names[math.floor(b / 16)] end
+	end
+	if not nm then nm = pon_is_epon() and "EPON" or "GPON/XGPON" end
+	return nm .. "（" .. (pon_is_epon() and "xepon" or "xgpon")
+		.. "；sys_xpon_mode=" .. (m ~= "" and m or "?") .. "）"
+end
+
+-- 调 ctl: ctl("auth_get") / ctl("wan_get", 1)
+-- ⚠️ 实参一律走 vclean（只去控制字符），**不是 clean()**:
+--   clean() 的白名单会静默删掉 ! # * ? ( ) 等, 而这些字符在密码/账号里完全合法
+--   —— 真机实测: setWan password=pA55!#*?()w0rd 会被洗成 pA55w0rd。
+--   注入面由 q() 的单引号转义负责，值这一侧不需要字符白名单。
+--   标识符类实参（接口名/动作名/路径）由各调用点显式 clean() 或 ctl 侧校验。
+local function ctl(...)
+	local c = CTL
+	for i = 1, select("#", ...) do
+		local a = select(i, ...)
+		if a ~= nil and a ~= "" then c = c .. " " .. q(vclean(a) or "") end
+	end
+	return sh(c)
+end
+
+-- ctl_raw: 语义同 ctl（都做值保真）。保留这个名字是为了在调用点**显式表达**
+--   "这个值是必须保真的（密码/密钥）"，便于审阅时一眼看出。
+local function ctl_raw(...)
+	return ctl(...)
+end
+
+-- 解析 "key: value" 行（wan_get 这类规整输出）
+local function parse_kv(text)
+	local t, n = {}, 0
+	for line in tostring(text):gmatch("[^\n]+") do
+		local k, v = line:match("^%s*([%w_%.]+)%s*:%s*(.-)%s*$")
+		if k then t[k] = v; n = n + 1 end
+	end
+	return t, n
+end
+
+-- 解析 "  Label: value" 行（auth_get 这类带缩进标签的输出）
+local function parse_labeled(text)
+	local t = {}
+	for line in tostring(text):gmatch("[^\n]+") do
+		if not line:match("^%s*==") then
+			local k, v = line:match("^%s*(.-)%s*:%s*(.-)%s*$")
+			if k and k ~= "" and v then t[k] = v end
+		end
+	end
+	return t
+end
+
+----------------------------------------------------------------------
+-- 命令白名单（runCommand 用）
+-- 全部来自原 omci.htm / oam.htm 的命令字典，模式用 lua pattern
+----------------------------------------------------------------------
+local CMDPAT = {
+	"^omcicfgCmd get [%w_]+$",
+	"^ponmgr %w+ get [%w_]+$",
+	"^ponmgr %w+ set [%w_]+ [%w_%-%.]+$",
+	"^oamcfgCmd get [%w_]+$",
+	"^ritool getsysponmode$",
+	"^ritool dump$",
+	"^pidof [%w_%-]+$",
+	"^xpon%-epon%-sn%.sh get$",
+	"^ip link show [%w_%.%-]+$",
+	"^devmem 0x%x+$",
+	"^cat /proc/tc3162/sys_xpon_mode$",
+	"^dmesg$",
+	"^/usr/bin/onu%-pon%-procs$",
+}
+
+-- ★ 原厂链二进制必须带 VLIB 运行 (2026-11-06, ★596)
+--   rcS / onu-ctl 都 export 了 LD_LIBRARY_PATH，但 rpcd 插件由 procd 拉起，
+--   不继承 rcS 环境；裸跑 ponmgr / omcicfgCmd 会命中错版本库直接段错误。
+--   只给原厂链命令加前缀，不给 cat/pidof/dmesg/ip 加，避免厂商库污染系统命令。
+--   ⚠ 白名单校验(cmd_allowed)在前，前缀加在校验之后，不扩大可执行面。
+-- [2026-11-25 fix] 原 VLIB_ENV 缺 /opt/vendor/6.6/lib 与 /fhrom/lib：
+--   5855F 的 ponmgr/omcicfgCmd 依赖 /opt/vendor/6.6 的 glibc 与 libcompileoption_bsp.so,
+--   缺这两段 ⇒ getOmci 报 "libcompileoption_bsp.so: cannot open shared object file"。
+local VLIB_ENV = "LD_LIBRARY_PATH=/opt/vendor/6.6/lib:/fhrom/lib:/opt/vendor/lib:/usr/vendor/lib:/rom/usr/vendor/lib:/usr/lib:/lib:/lib64 "
+local VLIB_CMDPAT = {
+	"^ponmgr ", "^omcicfgCmd ", "^oamcfgCmd ", "^ritool ", "^xpon%-epon%-sn%.sh "
+}
+local function vendor_env(cmd)
+	for _, p in ipairs(VLIB_CMDPAT) do
+		if cmd:match(p) then return VLIB_ENV end
+	end
+	return ""
+end
+
+-- ★623: getOmci/getOam 里裸跑原厂链命令同样要 VLIB —— ★596 当时只修了 runCommand，
+--   rpcd 由 procd 拉起不继承 rcS 环境，裸跑 ponmgr/oamcfgCmd 会段错误或返回空。
+local function vsh(cmd)
+	return sh(VLIB_ENV .. cmd)
+end
+
+-- ★623: 本镜像 omcicfgCmd / oamcfgCmd 在 /userfs/bin（不在 PATH 里），
+--   ponmgr 在 /usr/bin。vendor_have 只查了几个目录 ⇒ 恒误报"未内置"。
+-- [2026-11-25 fix] 增加 /userfs/bin、/fhrom/bin，并返回真实路径供 vsh 直接执行。
+local function vendor_path(name)
+	for _, p in ipairs({ "/sbin/", "/usr/sbin/", "/bin/", "/usr/bin/", "/userfs/bin/", "/fhrom/bin/" }) do
+		if fs.access(p .. name) then return p .. name end
+	end
+	return name
+end
+local function vendor_have(name)
+	return vendor_path(name) ~= name
+end
+local function no_vendor(name, hint)
+	return "（本镜像未内置 " .. name .. "；" .. hint .. "）"
+end
+
+local function cmd_allowed(cmd)
+	cmd = tostring(cmd or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if cmd == "" then return nil end
+	-- 额外拦截: 任何链接/重定向/多命令
+	if cmd:match("[;|&`$]") then return nil end
+	for _, p in ipairs(CMDPAT) do
+		if cmd:match(p) then return cmd end
+	end
+	return nil
+end
+
+----------------------------------------------------------------------
+-- methods
+----------------------------------------------------------------------
+local methods = {}
+
+----------------------------------------------------------------------
+-- 读: 状态
+----------------------------------------------------------------------
+methods.getStatus = {
+	args = { details = 1 },
+	call = function(args)
+		local ok, ponlib = pcall(require, "luci.onu_ponlib")
+		if not ok or type(ponlib) ~= "table" or type(ponlib.collect_status) ~= "function" then
+			-- ponlib 不可用则退化为 ctl 原文
+			return { ok = false, fallback = true, raw = ctl("status") }
+		end
+		local st = ponlib.collect_status(args.details ~= 0)
+		st.ok = true
+		return st
+	end
+}
+
+methods.getLogs = {
+	args = { lines = 40 },
+	call = function(args)
+		local n = tonumber(args.lines) or 40
+		if n < 1 or n > 500 then n = 40 end
+		return {
+			logs    = ctl("logs", tostring(n)),
+			noomci  = sh("[ -e /configs/noomci ] && echo on || echo off"),
+		}
+	end
+}
+
+----------------------------------------------------------------------
+-- 读: 各设置页（结构化优先，同时保留 raw 便于排障）
+----------------------------------------------------------------------
+local function simple_reader(ctlcmd, parse)
+	return {
+		args = { arg = "" },
+		call = function(args)
+			local raw = args.arg and args.arg ~= "" and ctl(ctlcmd, args.arg) or ctl(ctlcmd)
+			if not parse then return { raw = raw } end
+			local fields, n = parse(raw)
+			return { raw = raw, fields = fields, nfields = n or 0 }
+		end
+	}
+end
+
+methods.getAuth      = simple_reader("auth_get",      parse_labeled)
+methods.getIdent     = simple_reader("ident_get",     parse_labeled)
+methods.getWan       = simple_reader("wan_get",       parse_kv)
+methods.getDialStatus= simple_reader("dial_status",   nil)
+methods.getPonplan   = simple_reader("ponplan_get",   parse_kv)
+methods.getWanifList = simple_reader("wanif_list",    nil)
+methods.getSecurity  = simple_reader("security_get",  nil)
+
+methods.getPreconfig = {
+	call = function()
+		return {
+			status = ctl("precfg_status"),
+			log    = sh("cat /tmp/onu_precfg.log 2>/dev/null"),
+		}
+	end
+}
+
+methods.getBosa = {
+	call = function()
+		return {
+			status = sh("/usr/bin/onu-ctl status 2>&1 | head -40"),
+			ls     = sh("ls -la /etc/lddla 2>/dev/null | head -20"),
+			md5    = sh("md5sum /etc/lddla/bob.conf 2>/dev/null"),
+			backup = sh("ls -lt /fhbak/bosa_backups/ 2>/dev/null | head -12"),
+			log    = sh("if [ -f /tmp/onu_bosa.log ]; then cat /tmp/onu_bosa.log; else echo '（暂无 BOSA 操作日志：上传 / 应用 bosa.bin 后才生成）'; fi"),
+		}
+	end
+}
+
+methods.getRi = {
+	call = function()
+		return {
+			status = sh("/usr/bin/onu-ctl status 2>&1 | head -40"),
+			ls     = sh("uci -q show xpon 2>/dev/null | grep -E 'gpon_sn|epon_sn|gpon_vendor_id|board_id|mnemonic'"),
+			md5    = sh("md5sum /tmp/sysinfo/model 2>/dev/null"),
+			mtd7   = sh("md5sum /fhdata/ri.bin /opt/vendor/6.6/bosa/xg040_ri_512.bin 2>/dev/null"),
+		log    = sh("if [ -f /tmp/onu_ri.log ]; then cat /tmp/onu_ri.log; else echo '（暂无 RI 操作日志：上传 / 应用 ri.bin 后才生成）'; fi"),
+	}
+end
+}
+
+----------------------------------------------------------------------
+-- 动作: 配置即时备份（web 手动触发，等价于 /usr/bin/onu-cfgbak.sh backup）
+----------------------------------------------------------------------
+methods.cfgbakBackup = {
+	call = function()
+		local out, code = sh_rc("/usr/bin/onu-cfgbak.sh backup")
+		return { output = out or "", code = tonumber(code) or -1 }
+	end
+}
+
+-- OMCI / OAM 诊断: 页面自带命令字典，这里只负责按白名单执行
+-- [2026-11-25 fix] 1) 用 vendor_path 取真实路径(omcicfgCmd 在 /userfs/bin, 不在 PATH)
+--   2) 按 PON 模式分支: EPON 没有 ponmgr info / gpon fec_status, 用 epon llid_info / txfec
+methods.getOmci = {
+	call = function()
+		local hasOm = vendor_have("omcicfgCmd")
+		local om = vendor_path("omcicfgCmd")
+		local pm = vendor_path("ponmgr")
+		local epon = pon_is_epon()
+		local info = epon and vsh(pm .. " epon get llid_info 2>&1")
+		                  or vsh(pm .. " xgpon get info 2>&1")
+		local llid = info:match("LLID%s*=%s*(%d+)") or "0"
+		return {
+			sn    = hasOm and vsh(om .. " get sn 2>&1") or no_vendor("omcicfgCmd", "见 PON 协议诊断区"),
+			loid  = hasOm and vsh(om .. " get loid 2>&1") or no_vendor("omcicfgCmd", "见 PON 协议诊断区"),
+			info  = info,
+			fec   = epon and vsh(pm .. " epon get txfec " .. llid .. " 2>&1")
+			             or vsh(pm .. " gpon get fec_status 2>&1"),
+			raw   = info,
+		}
+	end
+}
+
+methods.getOam = {
+	call = function()
+		local oa = vendor_have("oamcfgCmd")
+		local oc = vendor_path("oamcfgCmd")
+		local na = "oamcfgCmd"
+		local snsh = vendor_have("xpon-epon-sn.sh")
+		return {
+			mode     = pon_mode_text(),
+			proc     = sh("pidof epon_oam 2>&1"),
+			auth     = oa and vsh(oc .. " get authStatus 2>&1") or no_vendor(na, "见 PON 协议诊断区"),
+			loid0    = oa and vsh(oc .. " get loid0 2>&1") or no_vendor(na, "见 PON 协议诊断区"),
+			localOui = oa and vsh(oc .. " get localOui 2>&1") or no_vendor(na, "见 PON 协议诊断区"),
+			ctcOui   = oa and vsh(oc .. " get ctcOui 2>&1") or no_vendor(na, "见 PON 协议诊断区"),
+			onuVenID = oa and vsh(oc .. " get onuVenID 2>&1") or no_vendor(na, "见 PON 协议诊断区"),
+			onusn    = snsh and vsh("xpon-epon-sn.sh get 2>&1")
+			             or no_vendor("xpon-epon-sn.sh", "ONU SN 请看「身份（ident_get）」"),
+		}
+	end
+}
+
+----------------------------------------------------------------------
+-- 读: 语音 VoIP（uci voip + xpon.voice*）
+----------------------------------------------------------------------
+-- 事实源 = /etc/config/voip —— MD 平台 sipclient 的原生配置。真机取证(2026-09-17):
+--   /userfs/bin/sipclient 用 libuci 直接读写它（uci_load / uci_set / uci_save，
+--   节名 VoIPSysParam_Common / VoIPBasic_Entry%d / VoIPSysParam_Entry%d /
+--   VoIPCodecs_PVC%d_Entry%d）—— 所以它是配置真值，不是缓存。
+-- 账号另镜像到 /etc/config/xpon 的 voice_auth / voice_auth_line2 聚合层（legacy 约定）。
+--
+-- ⚠️ 语音值**不能**走 clean()：VoIP 配置里 * # ( ) | 都是合法内容
+--   （特征码 *53#、DigitMap (0[1-9]|1[0-9])），clean() 会把它们整个剔掉。
+--   改用 vclean()（只去控制字符），安全性由 onu-ctl 的 voice_check_kv 兜底
+--   （可打印 ASCII + 长度上限 + 可写节白名单），且 ctl 直接以 argv 传参给 uci，
+--   不拼 shell 字符串，没有引号逃逸面。
+
+local function vclean(v)
+	if v == nil then return nil end
+	v = tostring(v):gsub("[%c]", "")
+	if v == "" then return nil end
+	return v
+end
+
+-- ctl 多参数调用，值走 vclean（保留 * # ( ) | 等 VoIP 合法字符）。
+-- q() 已做单引号转义（' -> '\''），无注入面。
+local function ctlv_raw(cmd, list)
+	local c = CTL .. " " .. q(cmd)
+	for _, a in ipairs(list) do
+		c = c .. " " .. q(a)
+	end
+	return sh(c)
+end
+
+-- 解析 ctl voice_get 的扁平 k=v 输出（值里可能含 = ，按第一个 = 切）
+local function parse_flat(text)
+	local t = {}
+	for line in tostring(text):gmatch("[^\n]+") do
+		local k, v = line:match("^([^=]+)=(.*)$")
+		if k then t[k] = v end
+	end
+	return t
+end
+
+methods.getVoice = {
+	call = function()
+		local raw = sh(CTL .. " voice_get")
+		local t   = parse_flat(raw)
+		-- 按前缀分组，前端直接消费（键空间与 setVoice 完全对称）
+		--
+		-- ⚠️ 分组表的键一律用**字符串**（['0']/['1']/['1']/['2']），不要用数字。
+		--    踩过的坑（2026-09-17 沙箱实测）：Lua 表 {[0]=a,[1]=b} 经 jsonc 序列化时，
+		--    isarr 判定（全数字键）成立而 #v 对 0 基表返回 1 → 走 ipairs 分支 →
+		--    **index 0 被整条丢掉**，codec 从 {PVC0,PVC1} 退化成只有 PVC1，
+		--    前端读 codec['0'] 得到 PVC1 的数据（还因为两者 ptime 都是 20 而"看起来正常"）。
+		--    字符串键强制走对象分支，结构确定。
+		local meta  = {}
+		local lines = { ['1'] = {}, ['2'] = {} }
+		local sdk   = {}
+		local codec = { ['0'] = { entry = {} }, ['1'] = { entry = {} } }
+		local rt    = { ['1'] = {}, ['2'] = {} }
+
+		for k, v in pairs(t) do
+			if k:match("^meta%.") then
+				meta[k:sub(6)] = v
+			elseif k:match("^line%.") then
+				local n, f = k:match("^line%.(%d)%.(.+)$")
+				if n and lines[n] then lines[n][f] = v end
+			elseif k:match("^sdk%.") then
+				local sec, key = k:match("^sdk%.([%w_]+)%.([%w_]+)$")
+				if sec and key then
+					sdk[sec] = sdk[sec] or {}
+					sdk[sec][key] = v
+				end
+			elseif k:match("^codec%.") then
+				local pv, rest = k:match("^codec%.(%d)%.(.+)$")
+				if pv and codec[pv] then
+					local idx, f = rest:match("^entry%.(%d)%.(.+)$")
+					if idx then
+						codec[pv].entry[idx] = codec[pv].entry[idx] or {}
+						codec[pv].entry[idx][f] = v
+					else
+						codec[pv][rest] = v
+					end
+				end
+			elseif k:match("^rt%.") then
+				local n, f = k:match("^rt%.(%d)%.(.+)$")
+				if n and rt[n] then rt[n][f] = v end
+			end
+		end
+
+		-- 可写节白名单（与 ctl voice_sdk_list / voice_is_sdk_section 一致）
+		local sections = {
+			"VoIPSysParam_Common", "VoIPBasic_Common", "VoIPAdvanced_Common",
+			"VoIPMedia_Common", "VoIPDigitMap_Entry",
+			"VoIPCallCtrl_Entry0", "VoIPCallCtrl_Entry1",
+			"VoIPAdvanced_Entry0", "VoIPAdvanced_Entry1",
+			"VoIPMedia_Entry0", "VoIPMedia_Entry1",
+		}
+		-- 只回白名单节的键，避免把 VoIPSysParam_Entry{n} 里的运行时状态当配置泄给前端
+		local sdk_out = {}
+		for _, sec in ipairs(sections) do
+			sdk_out[sec] = sdk[sec] or {}
+		end
+
+		return {
+			meta     = meta,
+			lines    = lines,
+			sdk      = sdk_out,
+			sections = sections,
+			codec    = codec,
+			rt       = rt,
+			raw      = raw,
+		}
+	end
+}
+
+----------------------------------------------------------------------
+-- 通用命令执行（白名单）
+----------------------------------------------------------------------
+methods.runCommand = {
+	args = { cmd = "" },
+	call = function(args)
+		local c = cmd_allowed(args.cmd)
+		if not c then
+			return { error = "命令不在白名单内（已拒绝）" }
+		end
+		return { cmd = c, output = sh(vendor_env(c) .. c) }
+	end
+}
+
+----------------------------------------------------------------------
+-- 写: 认证 / 身份
+----------------------------------------------------------------------
+-- 把 args 里非空字段收成 k=v 列表（每个作为独立 shell 参数）
+local function kvlist(args, keys)
+	local a = {}
+	for _, k in ipairs(keys) do
+		-- 值是"必须保真"的（含 password / username），只能用 vclean
+		local v = vclean(args[k])
+		if v then a[#a+1] = k .. "=" .. v end
+	end
+	return a
+end
+
+-- ctl 多参数调用: ctlv("auth_set", { "loid=x", "authtype=3" })
+local function ctlv(cmd, args)
+	return ctl(cmd, unpack(args))
+end
+
+-- auth_set k=v [k=v ...]  键: loid / authtype / password / ploam / ascii / hex / onutype
+-- ⚠️ password 必须在这里声明：LuCI2 认证页（view/onu/auth.js）的 setAuth 会带它，
+--    而 validateArgs 是**逐键严格**比对的 —— 少一个键就整条调用判 Invalid arguments，
+--    表现是「保存」按钮恒失败（2026-09-17 由 tools/frontend-rpc-chk.py 查出）。
+methods.setAuth = {
+	args = { loid = "", authtype = "", password = "", ploam = "", ascii = "", hex = "", onutype = "", sn = "" },
+	call = function(args)
+		local a = kvlist(args, { "loid", "authtype", "password", "ploam", "ascii", "hex", "onutype", "sn" })
+		if #a == 0 then return { error = "无有效参数（支持 loid/authtype/password/ploam/ascii/hex/onutype/sn）" } end
+		return { output = ctlv("auth_set", a) }
+	end
+}
+
+methods.authReregister = {
+	call = function() return { output = ctl("auth_reregister") } end
+}
+
+methods.getAuthLog = {
+	call = function()
+		-- [fix] sh() 末尾会追加 " 2>&1", 盖掉命令内的 2>/dev/null; 文件不存在时 cat 报错透到前端
+		return { log = sh("[ -f /tmp/onu_auth_relog.log ] && cat /tmp/onu_auth_relog.log || echo '(no re-register log yet)'") }
+	end
+}
+methods.getPonMode = simple_reader("ponmode_get", parse_labeled)
+
+-- ponmode_set xgpon|xepon|auto  (双模: 用户锁定优先于板型)
+-- [2026-10-21 恢复 auto] 用户令恢复 z69 删掉的 auto 档
+--   xgpon -> onu_type 62 / xepon -> onu_type 32 / auto -> 交回按 bootargs onu_type 板型判定
+methods.setPonMode = {
+	args = { mode = "" },
+	call = function(args)
+		local m = args.mode
+		if m ~= "xgpon" and m ~= "xepon" and m ~= "auto" then
+			return { error = "invalid mode (xgpon|xepon|auto)" }
+		end
+		return { output = ctl("ponmode_set", m) }
+	end
+}
+
+-- ident_set mfr=X serial=X mac=X onumode=N
+-- 【口径】这条走原厂路径: ritool set 直接写 RI 区(/dev/mtdblock7)，重启生效。
+--   与本文件的 riUpload（上传备份文件 → 离线解析 → 只写 uci）是两条不同入口:
+--   前者改硬件身份，后者把已有身份喂给应用层。ctl ident_set 成功后会把 uci 镜像刷新一遍。
+methods.setIdent = {
+	args = { mfr = "", serial = "", mac = "", onumode = "" },
+	call = function(args)
+		local a = kvlist(args, { "mfr", "serial", "mac", "onumode" })
+		if #a == 0 then return { error = "无有效参数（支持 mfr/serial/mac/onumode）" } end
+		return { output = ctlv("ident_set", a) }
+	end
+}
+
+----------------------------------------------------------------------
+-- 写: WAN / 拨号
+----------------------------------------------------------------------
+-- wan_set <inst> <username|password|vlan> <value>
+methods.setWan = {
+	args = { inst = 1, key = "", value = "" },
+	call = function(args)
+		local key = clean(args.key)
+		if key ~= "username" and key ~= "password" and key ~= "vlan" then
+			return { error = "字段非法 (username|password|vlan)" }
+		end
+		local inst = tostring(tonumber(args.inst) or 1)
+		-- 值保真: 账号/密码可能含 ! # * ? ( ) 等, 不能用 clean()
+		local val = vclean(args.value)
+		if not val then return { error = "值为空" } end
+		if key == "vlan" then
+			local n = tonumber(val)
+			if not n or n < 1 or n > 4094 then
+				return { error = "VLAN 非法 (1-4094): " .. val }
+			end
+			val = tostring(math.floor(n))
+		end
+		return { output = ctl("wan_set", inst, key, val) }
+	end
+}
+
+-- 拨号账号: 对齐原 controller action_dial_save —— 写 uci /etc/config/xpon
+-- 再调 /usr/script/pon_apply.sh wan 下发（内建变更检测，值不变零 bounce）
+methods.setDial = {
+	args = { user = "", pass = "" },
+	call = function(args)
+		-- 值保真: PPPoE 账号/密码可能含 ! # * ? ( ) 等, 不能用 clean()
+		-- （写 uci 走 luci.model.uci API, 不经 shell, 无注入面）
+		local u = vclean(args.user)
+		local p = vclean(args.pass)
+		if not u and not p then return { error = "未提交任何字段" } end
+		local uci = require("luci.model.uci").cursor()
+		if u then uci:set("xpon", "wan", "username", u) end
+		if p then uci:set("xpon", "wan", "password", p) end
+		uci:commit("xpon")
+		-- [v49][原厂对齐] 账号密码双写原厂 cfgmgr (fhoam/epon_oam 读这里)
+		-- 复用 onu-ctl 现成 wan_set 入口: WANConnectionDevice.2.WANPPPConnection.1.{Username,Password}
+		if u then sh("/usr/bin/onu-ctl wan_set 1 username " .. q(u) .. " 2>&1") end
+		if p then sh("/usr/bin/onu-ctl wan_set 1 password " .. q(p) .. " 2>&1") end
+		local out = sh("/usr/script/pon_apply.sh wan 2>&1")
+		sh("echo " .. q(out:gsub("[\r\n]", " ")) .. " > /tmp/onu_dial_save.log 2>/dev/null")
+		return { output = out }
+	end
+}
+
+methods.setDialEnabled = {
+	args = { enabled = 1 },
+	call = function(args)
+		local c = (tonumber(args.enabled) == 1) and "dial_openwrt_on" or "dial_openwrt_off"
+		return { output = ctl(c) }
+	end
+}
+
+methods.wanRedial = {
+	call = function() return { output = ctl("wan_redial") } end
+}
+
+----------------------------------------------------------------------
+-- 写: 编排链 / noomci
+----------------------------------------------------------------------
+methods.chainStart = {
+	call = function() return { output = ctl("chain_start") } end
+}
+methods.chainStop = {
+	call = function() return { output = ctl("chain_stop") } end
+}
+methods.chainRestart = {
+	call = function() return { output = ctl("chain_restart") } end
+}
+
+methods.setNoomci = {
+	args = { enabled = 0 },
+	call = function(args)
+		local c = (tonumber(args.enabled) == 1) and "noomci_on" or "noomci_off"
+		return { output = ctl(c) }
+	end
+}
+
+----------------------------------------------------------------------
+-- 写: 预配置 / ponplan / 安全
+----------------------------------------------------------------------
+methods.precfgLoad = {
+	args = { file = "" },
+	call = function(args)
+		local f = clean(args.file)
+		if not f then return { error = "文件路径无效" } end
+		return { output = ctl("precfg_load", f) }
+	end
+}
+
+methods.precfgRemove = {
+	call = function() return { output = ctl("precfg_remove") } end
+}
+
+-- ponplan_set <slot 1-4> <vlan 1-4094>
+methods.setPonplan = {
+	args = { slot = 1, vlan = 1 },
+	call = function(args)
+		local slot = tonumber(args.slot) or 1
+		local vlan = tonumber(args.vlan) or 0
+		if slot < 1 or slot > 4 then return { error = "槽号非法 (1-4)" } end
+		if vlan < 1 or vlan > 4094 then return { error = "VLAN 非法 (1-4094)" } end
+		return { output = ctl("ponplan_set", tostring(slot), tostring(vlan)) }
+	end
+}
+
+methods.fixShell = {
+	call = function() return { output = ctl("fix_shell") } end
+}
+
+methods.setPassword = {
+	args = { password = "" },
+	call = function(args)
+		local p = tostring(args.password or "")
+		if p == "" then return { error = "密码为空" } end
+		if #p > 128 then return { error = "密码过长（>128）" } end
+		-- chpasswd / passwd 都按行读，含控制字符会破坏输入
+		if p:match("[%c]") then return { error = "密码不能含控制字符（换行/制表等）" } end
+		return { output = ctl_raw("setpw", p) }
+	end
+}
+
+----------------------------------------------------------------------
+-- 写: VLAN 接口（wanif_*）
+----------------------------------------------------------------------
+local WANIF_KEYS = {
+	"name", "device", "proto", "metric", "enabled",
+	"ipaddr", "netmask", "gateway", "dns", "username", "password",
+	"service_type", "mode", "mtu"
+}
+
+-- wanif_add name=X device=X proto=X [k=v ...]
+methods.wanifAdd = {
+	args = {
+		name = "", device = "", proto = "", metric = "", enabled = "",
+		ipaddr = "", netmask = "", gateway = "", dns = "",
+		username = "", password = "", service_type = "", mode = "", mtu = ""
+	},
+	call = function(args)
+		local a = kvlist(args, WANIF_KEYS)
+		if #a == 0 then return { error = "无有效参数" } end
+		return { output = ctlv("wanif_add", a) }
+	end
+}
+
+-- wanif_set <name> k=v [k=v ...]（不支持改 name）
+methods.wanifSet = {
+	args = {
+		name = "", device = "", proto = "", metric = "", enabled = "",
+		ipaddr = "", netmask = "", gateway = "", dns = "",
+		username = "", password = "", service_type = "", mode = "", mtu = ""
+	},
+	call = function(args)
+		local n = clean(args.name)
+		if not n then return { error = "接口名无效" } end
+		local keys = {}
+		for _, k in ipairs(WANIF_KEYS) do
+			if k ~= "name" then keys[#keys+1] = k end
+		end
+		local a = kvlist(args, keys)
+		if #a == 0 then return { error = "无有效参数" } end
+		return { output = ctl("wanif_set", n, unpack(a)) }
+	end
+}
+
+-- wanif_del <name>
+methods.wanifDel = {
+	args = { name = "" },
+	call = function(args)
+		local n = clean(args.name)
+		if not n then return { error = "接口名无效" } end
+		return { output = ctl("wanif_del", n) }
+	end
+}
+methods.wanifApply = {
+	call = function() return { output = ctl("wanif_apply") } end
+}
+----------------------------------------------------------------------
+-- [2026-11-24 原厂对齐] PON 业务 VLAN：只读
+--   业务 VLAN 由 fhoam/fhomci 按 OLT 的 OMCI（OamCtcSetVlan）建立，
+--   WAN 侧 VLAN 声明走原厂数据模型（VLANIDMark / VLANEnabled / MulticastVlan），
+--   由 wancc / switchmgr 落地；web 不自建、不删除 veip0.<VID>。
+--   本段只保留 vlanList / uplinkStatus 两个只读方法。
+----------------------------------------------------------------------
+local function veip_dev(vid)
+	-- 2026-11-25: all interfaces named veip0.<VID>
+	return "veip0." .. tostring(vid)
+end
+
+-- [xg040 2026-11-28] 两类节都是 VLAN 真源：
+--   v_<vid>_<pbit>_<idx> : 本页 vlan_hot 建口时持久化（dev/idx 齐全）
+--   vlan_<vid>           : 初始配置文件里的 WAN VLAN 声明（无运行设备，仍需可删）
+local function veip_uci_sections()
+	local t = {}
+	local txt = sh("uci -q show onu 2>/dev/null")
+	for line in tostring(txt):gmatch("[^\r\n]+") do
+		local sid, opt, val = line:match("^onu%.([%w_]+)%.([%w_]+)='(.*)'$")
+		if sid and (sid:match("^v_") or sid:match("^vlan_")) then
+			t[sid] = t[sid] or {}
+			t[sid][opt] = val
+		end
+	end
+	local out = {}
+	for sid, o in pairs(t) do
+		if o.vid and o.vid:match("^%d+$") then
+			out[#out + 1] = {
+				sid = sid, vid = o.vid,
+				pbit = (o.pbit and o.pbit:match("^%d+$")) and o.pbit or "0",
+				idx  = (o.idx and o.idx:match("^%d+$")) and o.idx or "-",
+				dev  = o.dev or ("veip0." .. o.vid),
+				decl = (sid:match("^vlan_") ~= nil),
+				wtype = (o.type == "ipoe") and "ipoe" or "pppoe",
+			}
+		end
+	end
+	table.sort(out, function(a, b) return tonumber(a.vid) < tonumber(b.vid) end)
+	return out
+end
+
+-- 读: PON 上行口就绪状态（只读）
+--   [2026-11-25] 按 PON 模式取上行口: EPON=pon, GPON/XGPON=veip0。
+--   注册判据: EPON 用驱动 dmesg 的 MPCP/reg_status; GPON 系用 ponmgr ONU State O5。
+methods.uplinkStatus = {
+	call = function()
+		local dev = uplink_dev()
+		local epon = pon_is_epon()
+		local ex = netdev_exists(dev)
+		local carrier = sh("[ -f /sys/class/net/" .. dev .. "/carrier ] && cat /sys/class/net/" .. dev .. "/carrier")
+		local oper = sh("[ -f /sys/class/net/" .. dev .. "/operstate ] && cat /sys/class/net/" .. dev .. "/operstate")
+		local reg, regtxt
+		if epon then
+			-- 本固件无 xpon-app, /tmp/epon_reg_auth_status 永不生成 ⇒ 以 dmesg 为准
+			local dm = sh("dmesg 2>/dev/null | grep -E 'status:MPCP_(INSERVICE|WAITE_REGISTER|DISCOVERY)|reg_status:(YES|NO)' | tail -n 1")
+			if dm:match("MPCP_INSERVICE") or dm:match("reg_status:YES") then
+				reg, regtxt = "1", "已注册(dmesg)"
+			elseif dm:match("MPCP_WAITE_REGISTER") or dm:match("MPCP_DISCOVER") or dm:match("reg_status:NO") then
+				reg, regtxt = "0", "未注册(dmesg)"
+			else
+				-- [xg040 2026-11-28] 本内核 dmesg 事件是 "eventId(...):102,...status(...):N"
+				--   格式，不匹配上面的正则，且 dmesg 环形缓冲被 BOSA 刷屏冲掉 ⇒ 改读 fhoam 日志。
+				local fl = sh("tail -n 200 /tmp/fhoam.log 2>/dev/null")
+				local disc = fl:match("oamDiscState%s+0x(%x+)")
+				if fl:match("OamCtcSetVlan") or (disc and tonumber(disc, 16) >= 3) then
+					reg, regtxt = "1", "已注册(fhoam)"
+				elseif fl:match("MPCP start registering") then
+					reg, regtxt = "0", "注册中(fhoam)"
+				end
+				if not reg then
+					regtxt = sh("[ -f /tmp/epon_reg_auth_status ] && cat /tmp/epon_reg_auth_status")
+					reg = (regtxt:match("已注册") or regtxt:lower():match("registered")) and "1" or "0"
+					if regtxt == "" then regtxt = "注册状态未知(fhoam 日志无 OAM 状态)" end
+				end
+			end
+		else
+			local pi = vsh(vendor_path("ponmgr") .. " xgpon get info 2>&1")
+			reg = pi:match("ONU State: O5") and "1" or "0"
+			regtxt = pi:match("ONU State: O%d+") or "ONU State 未知"
+		end
+		-- EPON 的 pon 口没有传统 carrier 语义(常为 unknown) ⇒ 不作为就绪硬条件
+		local ready = ex and reg == "1" and (epon or carrier == "1")
+		local msg = table.concat({
+			dev .. "=" .. (ex and "在位" or "缺失"),
+			"carrier=" .. (carrier ~= "" and carrier or "?"),
+			regtxt ~= "" and regtxt or "注册状态未知",
+		}, "；")
+		local ups = { {
+			dev = dev, exists = ex, operstate = oper,
+			carrier = carrier, reg = reg,
+			ready = ready and "1" or "0", msg = msg,
+		} }
+		return { output = msg, uplinks = ups }
+	end
+}
+
+-- 读: 端口状态（z32）—— LuCI -> 状态 -> 总览「端口状态」区
+--   LAN1..LAN4 + PON 上行口；只读 /sys/class/net（+ ethtool 兜底取速率/双工）。
+--   行协议 PT|<名称>|<设备>|<存在 0/1>|<operstate>|<carrier>|<速率Mb>|<双工>|<MAC>
+--   carrier 可能为空（PON 口没有传统 PHY 语义）⇒ 前端只报不判。
+methods.portStatus = {
+	call = function()
+		local out = ctl("port_status")
+		local ports = {}
+		for line in tostring(out):gmatch("[^\r\n]+") do
+			local name, dev, ex, op, ca, sp, dx, mac =
+				-- [fix 2026-11-19] 实际行有 11 字段(尾随 rx_bytes|tx_bytes), 原 (.*)$
+				-- 会把 "mac|0|30551" 整串吃进 mac, 前端显示成畸形 MAC
+				line:match("^PT|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)")
+			if name then
+				ports[#ports + 1] = {
+					name = name, dev = dev, exists = (ex == "1"),
+					operstate = op, carrier = ca, speed = sp, duplex = dx, mac = mac
+				}
+			end
+		end
+		return { output = out, ports = ports }
+	end
+}
+
+----------------------------------------------------------------------
+-- 读: pon-vlan 运行态（LuCI「PON 业务 VLAN（只读）」）
+--   [2026-11-24 原厂对齐] veip0.<VID> 由 fhoam 按 OLT 下发建立；
+--   这里只列运行态（以及可能残留的 uci 记录），不提供建口/删口。
+----------------------------------------------------------------------
+-- [2026-11-25 恢复] PON VLAN 手工建口/删口（供 LAN 桥绑定前创建 ponvlan）
+-- onu-ctl vlan_hot <vid> <pbit> <idx> 建底层 VLAN 设备并持久化到 onu.v_*。
+-- idx 留空由 onu-ctl 自动分配（通常是 1）。
+methods.vlanHot = {
+	args = { vid = "", pbit = "", idx = "" },
+	call = function(args)
+		local v = tostring(args.vid or "")
+		if not v:match("^%d+$") or tonumber(v) < 1 or tonumber(v) > 4094 then
+			return { error = "VLAN ID 非法 (1-4094)" }
+		end
+		local p = tostring(args.pbit or "0")
+		if p == "" then p = "0" end
+		if not p:match("^%d+$") or tonumber(p) < 0 or tonumber(p) > 7 then
+			return { error = "802.1p 非法 (0-7)" }
+		end
+		local i = tostring(args.idx or "")
+		if i ~= "" and (not i:match("^%d+$") or tonumber(i) < 1 or tonumber(i) > 255) then
+			return { error = "序号非法 (1-255)" }
+		end
+		if i == "" then
+			return { output = ctl("vlan_hot", v, p) }
+		end
+		return { output = ctl("vlan_hot", v, p, i) }
+	end
+}
+
+methods.vlanDel = {
+	args = { vid = "", pbit = "", idx = "", section = "" },
+	call = function(args)
+		local v = tostring(args.vid or "")
+		local p = tostring(args.pbit or "")
+		local i = tostring(args.idx or "")
+		local sd = tostring(args.section or "")
+		if not v:match("^%d+$") or not p:match("^%d+$") or not i:match("^%d+$") then
+			return { error = "VID/802.1p/序号必须是数字" }
+		end
+		-- [xg040 2026-11-28] 初始配置的 vlan_<vid> 声明节 onu-ctl 不认；
+		--   页面把 section 传下来后先在这里删配置，再交给 onu-ctl 删运行态设备。
+		local msgs = {}
+		if sd ~= "" and sd ~= "-" and sd:match("^[%w_]+$") and
+		   (sd:match("^v_") or sd:match("^vlan_")) then
+			local cur = sh("uci -q get onu." .. sd .. ".vid 2>/dev/null")
+			if cur:match("^%d+$") and cur == v then
+				sh("uci -q delete onu." .. sd .. "; uci commit onu")
+				msgs[#msgs + 1] = "已删除配置节 onu." .. sd
+			end
+		end
+		local out = ctl("vlan_del", v, p, i)
+		if out and out.output then msgs[#msgs + 1] = out.output end
+		if out and out.error then
+			if #msgs > 0 then
+				return { output = table.concat(msgs, "\n") .. "\n（配置节已删除；运行态设备不存在属预期）" }
+			end
+			return { error = out.error }
+		end
+		return { output = table.concat(msgs, "\n") }
+	end
+}
+
+methods.vlanList = {
+	call = function()
+		local vlans = {}
+		local seen = {}
+		-- ① 持久化节（真源）
+		for _, s in ipairs(veip_uci_sections()) do
+			local dev = s.dev or veip_dev(s.vid)
+			vlans[#vlans + 1] = {
+				section = s.sid, vid = s.vid, pbit = s.pbit, idx = s.idx or "-", dev = dev,
+				persist = true, decl = s.decl or false, exists = netdev_exists(dev),
+				wanif = nil, wtype = s.wtype,
+			}
+			seen[s.vid] = true
+		end
+		-- ② 运行态: EPON 看 pon.<VID>; GPON/XGPON 看 veip0.<VID>
+		local ls = sh("ls /sys/class/net 2>/dev/null")
+		local upat = "([%w]+%.%d+)"  -- 同时扫 pon.<vid> 与 veip0.<vid>
+		for name in tostring(ls):gmatch(upat) do
+			local vid = name:match("^[%w]+%.(%d+)$")
+			if vid and not seen[vid] then
+				vlans[#vlans + 1] = {
+					section = "-", vid = vid, pbit = "-", idx = "-", dev = name,
+					persist = false, exists = true, wanif = nil,
+				}
+				seen[vid] = true
+			end
+		end
+		-- ③ 厂商按 OLT/OMCI 热建的 pon_<vid>_<pbit>_<idx>
+		for name in tostring(ls):gmatch("(pon_%d+_%d+_%d+)") do
+			local vid, pbit, idx = name:match("^pon_(%d+)_(%d+)_(%d+)$")
+			if vid and not seen["d:" .. name] then
+				vlans[#vlans + 1] = {
+					section = "-", vid = vid, pbit = pbit, idx = idx, dev = name,
+					persist = false, exists = true, wanif = nil,
+				}
+				seen["d:" .. name] = true
+			end
+		end
+		table.sort(vlans, function(a, b)
+			return (tonumber(a.vid) or 0) < (tonumber(b.vid) or 0)
+		end)
+		return { vlans = vlans, wanifs = {} }
+	end
+}
+
+----------------------------------------------------------------------
+-- 读/写: IPTV / 业务接口（network.xpon_service）
+--   团队约定: /etc/config/network 的 xpon_service 节是业务真源（pon-multicast:116）。
+--   消费者: pon-services(VLAN 优先级映射) / xpon-app(pppoe pppname、lan 口归属) /
+--           xpon-iptv-sync(按 service_type=iptv & enable=1 & mcast=1 落地 mcastfix/原厂 igmpd)。
+--   getIptv 结构化读（uci + 运行态）；所有写操作都交给 onu-ctl 做校验与落盘，
+--   避免校验规则在 Lua/shell 两处漂移（ctl 的 iptv_check_kv 是唯一权威）。
+----------------------------------------------------------------------
+
+-- 标识符白名单（拼进 shell 前必过）：节名 / 接口名 / service_key
+local function ident_ok(s)
+	return type(s) == "string" and s ~= "" and s:match("^[%w_]+$") ~= nil
+end
+
+-- 可写字段（与 onu-ctl 的 iptv_check_kv 白名单一一对应）
+local IPTV_KEYS = {
+	"access_mode", "vlan_id", "mcast_vlan", "priority", "service_type", "mode", "proto",
+	"mtu", "lan_port", "mcast", "enable", "service_key", "interface", "remark",
+	"username", "password", "ipaddr", "netmask", "gateway", "dns1", "dns2",
+	"lan_bind"
+}
+
+-- 底层设备解析：与 onu-ctl 的 iptv_dev_resolve 同判据（改一处必须同步另一处）
+--   ① pon_<vid>_<a>_<b>（厂商 OMCI 下发或热建）② pon.<vid>（pon-services 命名）
+--   ③ 目标名 pon_<vid>_<pri>_1
+local function iptv_dev_of(vid, pri)
+	if type(vid) ~= "string" or not vid:match("^%d+$") then return nil end
+	local p = tostring(tonumber(pri) or 0)
+	local d = sh("ls -d /sys/class/net/pon_" .. vid .. "_*_* 2>/dev/null | head -n1")
+	if d ~= "" then return (d:match("([^/]+)$") or d) end
+	if sh("[ -d /sys/class/net/pon." .. vid .. " ] && echo -n y") == "y" then
+		return "pon." .. vid
+	end
+	return "pon_" .. vid .. "_" .. p .. "_1"
+end
+
+local function dev_exists(dev)
+	if type(dev) ~= "string" or dev == "" then return false end
+	if not dev:match("^[%w_%.]+$") then return false end
+	return sh("[ -d /sys/class/net/" .. dev .. " ] && echo -n y") == "y"
+end
+
+-- mcastfix（原厂 igmpd 落地）状态：与 onu-ctl 的 iptv_list 同判据（改一处必须同步另一处）
+--   xpon-iptv-sync 取 service_type=iptv & enable=1 & mcast=1 的首条 mcast_vlan
+--   （空则取下面的 def_mcast_vlan()）→ 写 mcastfix.main.{enabled,parent,vid} 并 restart。
+-- ★ 2026-09-23：兜底组播 VLAN 由硬编码 50 改为 uci 落盘（onu.main.mcast_vlan），
+--   留空/缺失回落 50。与 /usr/bin/xpon-iptv-sync 的 DEF_MVLAN 同源（改一处必须同步另一处）。
+local function def_mcast_vlan()
+	local v = sh("uci -q get onu.main.mcast_vlan 2>/dev/null")
+	return (v ~= "") and v or "50"
+end
+local function mcastfix_state()
+	local function g(k) return sh("uci -q get mcastfix.main." .. k .. " 2>/dev/null") end
+	local en  = g("enabled")
+	local pid = sh("pidof igmpd 2>/dev/null")
+	return {
+		enabled = (en == "1"),
+		vid     = g("vid"),
+		parent  = g("parent"),
+		ipaddr  = g("ipaddr"),
+		respawn = g("respawn"),
+		pid     = pid,
+		running = (pid ~= ""),
+	}
+end
+
+methods.getIptv = {
+	call = function()
+		local rows = {}
+		local mf = mcastfix_state()
+		local ok, uci = pcall(require, "luci.model.uci")
+		if not ok then return { error = "luci.model.uci 不可用", raw = ctl("iptv_list") } end
+		uci.cursor():foreach("network", "xpon_service", function(s)
+			local am   = (s.access_mode == "untagged") and "untagged" or "tagged"
+			local vid  = tostring(tonumber(s.vlan_id) or "")
+			if vid == "" then vid = nil end
+			local key  = s.service_key or s[".name"]
+			local iface= s.interface or ("xpon_" .. key)
+			local dev
+			if am == "untagged" then dev = "pon" else dev = iptv_dev_of(vid, s.priority) end
+			local safe_iface = ident_ok(iface)
+			local raw = safe_iface and sh("ubus call network.interface." .. iface .. " status 2>/dev/null") or ""
+			-- 组播上游已落地 = 该业务勾了 mcast 且 mcastfix 正带同一个组播 VLAN
+			local mv = s.mcast_vlan or ""
+			if mv == "" then mv = def_mcast_vlan() end
+			local synced = (s.mcast == "1") and mf.enabled and (mf.vid == mv)
+			rows[#rows+1] = {
+				section      = s[".name"],
+				key          = key,
+				iface        = iface,
+				access_mode  = am,
+				vlan_id      = vid or "",
+				priority     = s.priority or "0",
+				mcast_vlan   = s.mcast_vlan or "",
+				remark       = s.remark or "",
+				service_type = s.service_type or "internet",
+				mode         = s.mode or s.payload or "routed",
+				proto        = s.proto or "dhcp",
+				mtu          = s.mtu or "1500",
+				lan_port     = s.lan_port or "none",
+				lan_bind     = s.lan_bind or "none",
+				enable       = (s.enable ~= "0") and "1" or "0",
+				mcast        = (s.mcast == "1") and "1" or "0",
+				managed      = (s.xpon_managed == "1") and "1" or "0",
+				dev          = dev or "",
+				dev_ok       = dev_exists(dev),
+				up           = raw:match('"up"%s*:%s*true') ~= nil,
+				pending      = raw:match('"pending"%s*:%s*true') ~= nil,
+				address      = raw:match('"address"%s*:%s*"([0-9%.:]+)"') or "",
+				igmp_synced  = synced,
+				mcastfix_vid = mf.vid,
+				mcastfix_run = mf.running,
+			}
+		end)
+		table.sort(rows, function(a, b)
+			local av = (a.access_mode == "untagged") and -1 or (tonumber(a.vlan_id) or 0)
+			local bv = (b.access_mode == "untagged") and -1 or (tonumber(b.vlan_id) or 0)
+			return av < bv
+		end)
+		return {
+			services        = rows,
+			raw             = ctl("iptv_list"),
+			iptv_sync_avail = sh("[ -x /usr/bin/xpon-iptv-sync ] && echo -n y") == "y",
+			-- 原厂 igmpd（mcastfix）当前落地状态，前端据此渲染
+			mcastfix        = mf,
+			-- onu-ctl 可写字段（前端表单据此渲染，避免两处硬编码漂移）
+			keys            = IPTV_KEYS,
+		}
+	end
+}
+
+-- 写: 三个动作共用一套键声明（validateArgs 要求 args 里列出全部键及其类型）
+local function iptv_args()
+	local a = { name = "" }
+	for _, k in ipairs(IPTV_KEYS) do a[k] = "" end
+	return a
+end
+
+methods.iptvAdd = {
+	args = iptv_args(),
+	call = function(args)
+		local n = clean(args.name)
+		if not n or not ident_ok(n) then return { error = "节名无效（仅字母数字下划线）" } end
+		local a = kvlist(args, IPTV_KEYS)
+		a[#a+1] = "name=" .. n
+		return { output = ctlv("iptv_add", a) }
+	end
+}
+
+methods.iptvSet = {
+	args = iptv_args(),
+	call = function(args)
+		local n = clean(args.name)
+		if not n or not ident_ok(n) then return { error = "节名无效（仅字母数字下划线）" } end
+		local a = kvlist(args, IPTV_KEYS)
+		if #a == 0 then return { error = "无有效参数" } end
+		return { output = ctl("iptv_set", n, unpack(a)) }
+	end
+}
+
+methods.iptvDel = {
+	args = { name = "" },
+	call = function(args)
+		local n = clean(args.name)
+		if not n or not ident_ok(n) then return { error = "节名无效（仅字母数字下划线）" } end
+		return { output = ctl("iptv_del", n) }
+	end
+}
+
+-- dryrun=1 走 `iptv_sync show`（只打印将写入的 mcastfix 配置）
+methods.iptvSync = {
+	args = { dryrun = 0 },
+	call = function(args)
+		local c = (tonumber(args.dryrun) == 1) and "show" or nil
+		return { output = c and ctl("iptv_sync", c) or ctl("iptv_sync"), dryrun = c and 1 or 0 }
+	end
+}
+
+----------------------------------------------------------------------
+-- LAN 侧桥接（2026-09-23 z18）
+--   network.<节名>.lan_bind = none(默认) | strip(接口绑定: LAN 物理口从 br-lan 剥离后入桥)
+--                                          | subif(VLAN 绑定: 建 <lanif>.<vid> 子接口入桥)
+--   只在 lan_port != none 时生效；权威实现在 onu-ctl 的 iptv_bridge_sync（幂等全量重算）。
+--   保存业务节时 onu-ctl 会自动跑一遍；开机由 /etc/init.d/vlanif-restore(S96) 重跑。
+----------------------------------------------------------------------
+methods.getIptvBridge = {
+	call = function()
+		local raw = ctl("iptv_bridge", "show")
+		return { raw = raw }
+	end
+}
+
+methods.iptvBridge = {
+	call = function()
+		return { output = ctl("iptv_bridge", "sync") }
+	end
+}
+
+----------------------------------------------------------------------
+-- IPTV / 组播全局参数（uci 落盘）
+--   2026-09-23：把原先写死在 br-iptv-up.sh / xpon-iptv-sync / /etc/init.d/mcastfix
+--   里的固定值搬到 uci，便于换机 / 换 OLT 移植。
+--   权威读写在 onu-ctl（iptv_cfg_get / iptv_cfg_set，含白名单 + 值域校验），
+--   这里只做转接。键与前端 view/onu/iptv.js 的 IPTV_CFG_KEYS 逐字一致
+--   （改一处必须同步另一处）。
+----------------------------------------------------------------------
+local IPTV_CFG_KEYS = {
+	"biz_vlan", "biz_pbit", "mcast_vlan", "mcast_parent",
+	"br", "br_addr", "br_with_ip", "lan_if",
+	"igmp_version", "igmp_querier", "igmp_ipaddr", "igmp_respawn",
+	"mcast_flood", "lan_mcast_ports",
+	"igmpproxy", "igmp_snooping"
+}
+
+methods.getIptvCfg = {
+	call = function()
+		local cfg = {}
+		for _, k in ipairs(IPTV_CFG_KEYS) do cfg[k] = "" end
+		local raw = ctl("iptv_cfg_get")
+		for line in tostring(raw):gmatch("[^\r\n]+") do
+			local k, v = line:match("^([%w_]+)=(.*)$")
+			if k and cfg[k] ~= nil then cfg[k] = v end
+		end
+	-- [igmpui] 补读两个新开关（onu-ctl 不认识，直接 uci 读）
+	cfg.igmpproxy = tostring(sh("uci -q get onu.main.igmpproxy 2>/dev/null")):match("%d+") or ""
+	cfg.igmp_snooping = tostring(sh("uci -q get onu.main.igmp_snooping 2>/dev/null")):match("%d+") or ""
+		return { cfg = cfg, raw = raw }
+	end
+}
+
+-- 每个键都必须在 args 里声明（rpcd validateArgs 是逐键严格比对的）
+local function iptv_cfg_args()
+	local a = {}
+	for _, k in ipairs(IPTV_CFG_KEYS) do a[k] = "" end
+	return a
+end
+
+-- [mcastui] 应用 LAN 组播运行态：泛洪(snooping) + 参与端口(br-lan 成员)。
+--   落盘由 onu-ctl iptv_cfg_set 完成；这里只把 uci 值刷到运行态，保存即生效。
+--   lan_mcast_ports：勾选=参与(在 br-lan)；未勾选=排除(nomaster + 记入 lan_exclude_ports)。
+--   与 onu-lan-watch 守护兼容：守护本来就按 lan_exclude_ports 持续摘口。
+--   防呆：值为空时不碰端口，避免首次保存误摘全部口导致网页/SSH 失联。
+local function apply_lan_mcast()
+	local SNOOP = "/sys/devices/virtual/net/br-lan/bridge/multicast_snooping"
+	local flood = tostring(sh("uci -q get onu.main.mcast_flood 2>/dev/null")):match("%d+")
+	local portstr = tostring(sh("uci -q get onu.main.lan_mcast_ports 2>/dev/null"))
+	local want = {}
+	for p in portstr:gmatch("eth%d") do want[p] = true end
+	local n = 0
+	for _ in pairs(want) do n = n + 1 end
+	if n > 0 then
+		local excl = ""
+		for _, p in ipairs({ "eth0", "eth1", "eth2", "eth3" }) do
+			if want[p] then
+				sh("ip link set " .. p .. " master br-lan >/dev/null 2>&1; ip link set " .. p .. " up >/dev/null 2>&1")
+			else
+				sh("ip link set " .. p .. " nomaster >/dev/null 2>&1")
+				excl = (excl == "") and p or (excl .. " " .. p)
+			end
+		end
+		sh("uci -q set onu.main.lan_exclude_ports='" .. excl .. "'; uci commit onu >/dev/null 2>&1")
+	end
+	-- 泛洪开=echo 0(关 snooping,全口收)；关=echo 1(按 IGMP 成员转发)
+	-- [mcastui] 硬件层：泛洪开→关硬件snooping+启动表项同步守护；关→恢复snooping+停守护
+	--   真正决定出流的是硬件表 port 字段，Linux snooping 无关；onu-mcast-hw 负责把
+	--   mc_main 建的表项复制到 uci 勾选的端口，守护循环应对播放机切台重建。
+	local HWSYNC = "/usr/bin/onu-mcast-hw"
+	if flood == "1" then
+		sh("[ -x " .. HWSYNC .. " ] && " .. HWSYNC .. " once >/dev/null 2>&1")
+		sh("[ -x " .. HWSYNC .. " ] && (" .. HWSYNC .. " daemon >/dev/null 2>&1 &)")
+	elseif flood == "0" then
+		sh("[ -x " .. HWSYNC .. " ] && " .. HWSYNC .. " stop >/dev/null 2>&1")
+		sh("/usr/bin/glibc-run /userfs/bin/ecnt_igmp_cmd set_snooping 1 >/dev/null 2>&1")
+	end
+end
+
+-- [igmpui] 应用两个新开关的运行态
+local function apply_igmp_opts()
+	local msg = ""
+	local igmpp = tostring(sh("uci -q get onu.main.igmpproxy 2>/dev/null")):match("%d+")
+	local snoop = tostring(sh("uci -q get onu.main.igmp_snooping 2>/dev/null")):match("%d+")
+	local ECNT = "/usr/bin/glibc-run /userfs/bin/ecnt_igmp_cmd"
+	if snoop == "1" then
+		sh(ECNT .. " set_snooping 1 >/dev/null 2>&1")
+		msg = msg .. "\n  [igmpui] hw snooping=ON"
+	elseif snoop == "0" then
+		sh(ECNT .. " set_snooping 0 >/dev/null 2>&1")
+		msg = msg .. "\n  [igmpui] hw snooping=OFF"
+	end
+	if igmpp == "1" then
+		local vlan = tostring(sh("uci -q get onu.main.mcast_vlan 2>/dev/null")):match("%d+") or "50"
+		local veip = "veip0." .. vlan
+		sh("ip link show " .. veip .. " >/dev/null 2>&1 || ip link add link pon name " .. veip .. " type vlan id " .. vlan .. " >/dev/null 2>&1")
+		sh("ip link set " .. veip .. " up >/dev/null 2>&1")
+		sh("ip addr show dev " .. veip .. " 2>/dev/null | grep -q 'inet ' || ip addr add 10.50.0.1/30 dev " .. veip .. " >/dev/null 2>&1")
+		sh("mkdir -p /var/etc; printf 'quickleave\nphyint " .. veip .. " upstream ratelimit 0 threshold 1\n    altnet 0.0.0.0/0\nphyint br-lan downstream ratelimit 0 threshold 1\n' > /var/etc/igmpproxy.conf")
+		sh("killall igmpproxy >/dev/null 2>&1; sleep 1; /usr/sbin/igmpproxy -d /var/etc/igmpproxy.conf >/tmp/igmpproxy_run.log 2>&1 &")
+		msg = msg .. "\n  [igmpui] igmpproxy=ON up=" .. veip
+	elseif igmpp == "0" then
+		sh("killall igmpproxy >/dev/null 2>&1")
+		msg = msg .. "\n  [igmpui] igmpproxy=OFF"
+	end
+	return msg
+end
+methods.setIptvCfg = {
+	args = iptv_cfg_args(),
+	call = function(args)
+		-- ⚠️ 这里必须**保留空值**：空 = 删除该 option（回落脚本内建默认）。
+		--   ctl()/ctlv() 会丢掉空参数，故走 ctlv_raw（逐参数 q() 转义、不过滤空）。
+		local a = {}
+		for _, k in ipairs(IPTV_CFG_KEYS) do
+			if k == "igmpproxy" or k == "igmp_snooping" then
+				-- 这两个键 onu-ctl 白名单不认识，下面单独 uci 写
+			else
+			a[#a + 1] = k .. "=" .. (vclean(args[k]) or "")
+			end
+		end
+		local out = ctlv_raw("iptv_cfg_set", a)
+
+		-- [igmpui] 两个新开关：单独落盘 + 执行动作
+		local igmpp = tostring(vclean(args.igmpproxy) or "")
+		local snoop = tostring(vclean(args.igmp_snooping) or "")
+		local extra = ""
+		if igmpp ~= "" then sh("uci -q set onu.main.igmpproxy=" .. igmpp); extra = extra .. "\n  igmpproxy=" .. igmpp else sh("uci -q delete onu.main.igmpproxy 2>/dev/null") end
+		if snoop ~= "" then sh("uci -q set onu.main.igmp_snooping=" .. snoop); extra = extra .. "\n  igmp_snooping=" .. snoop else sh("uci -q delete onu.main.igmp_snooping 2>/dev/null") end
+		sh("uci -q commit onu >/dev/null 2>&1")
+		extra = extra .. apply_igmp_opts()
+		-- [mcastui] 落盘后立即应用泛洪/端口，无需再点「保存并应用」
+		local ok = out:match("已落盘")
+		if ok then apply_lan_mcast() end
+		return { output = out .. (ok and "\n[mcastui] 泛洪/端口已即时应用" or "") .. extra }
+	end
+}
+
+-- [mcastui] 「保存并应用」/「重启组播进程」统一走新链路（不再调已不存在的 mcastfix）：
+--   落盘已在 setIptvCfg 完成；这里重启 onu_igmpv3 + 重放 onu-mcast 配置 + 重启硬件同步守护。
+methods.iptvCfgApply = {
+	call = function()
+		-- [mcastui] onu-mcast restart 很快（不似旧 mcastfix 20~60s），同步执行即可，
+		--   后台脱离 & 会让子 shell 里再 & 起的守护随 popen 退出被带走。
+		return { output = sh("/etc/init.d/onu-mcast restart") .. "\n[onu-mcast] 已重启并重新应用配置，硬件表同步守护已拉起。" }
+	end
+}
+
+----------------------------------------------------------------------
+-- z57：组播运维/调试端点（iptv.js 页面「重启 mcastfix」+「诊断」按钮）
+----------------------------------------------------------------------
+-- 重启 mc_main(onu_igmpv3)：保持 root+CapEff（降权已patch），重放 uci + 重启硬件同步守护。
+methods.mcastRestart = {
+	call = function()
+		-- [mcastui] 同步执行 onu-mcast restart（快），确保守护随 start 拉起；
+		--   旧 mcastfix 后台脱离方式会让子shell里的守护被 popen 退出带走。
+		return { output = sh("/etc/init.d/onu-mcast restart") .. "\n[onu-mcast] onu_igmpv3 已重启，白名单/VLAN/泛洪重新应用，硬件表同步守护已拉起。" }
+	end
+}
+
+-- ★ z63（2026-10-01）：组播 vid 的**读取口径必须与服务实际决策一致**，否则「诊断」会撒谎。
+--   旧口径 `mcastfix.main.vid → onu.main.mcast_vlan → 回落 43` 有两处错：
+--     ① 优先级与服务相反 —— 页面「全局参数」把组播 VLAN 写进 `onu.main.mcast_vlan`，
+--        而服务是**现场重算优先**；
+--     ② 漏了 autodetect 一级；且回落默认(43)与服务的 pon_family 默认
+--        (xgpon|xgspon=43，其余=50) 也不一致。
+--   ⇒ 实测症状：页面存 43、服务实跑 43，但「诊断」显示 50（出厂 mcastfix.main.vid）并去查
+--     `pon_50_0_1`，用户以为“保存没生效”。
+--   ⇒ 本函数逐级复刻 mcast_cfg_load() 的四级链：
+--        ① onu_mcast_vlan_fresh()：业务节 network.<s>.mcast_vlan > onu.main.mcast_vlan
+--        ② mcastfix.main.vid（人工兜底 / sync 历史缓存）
+--        ③ mcast_vid_autodetect()：活口 10.255.x 承载口 / hwnat1 活动表项
+--        ④ pon_family() 模式默认：xgpon|xgspon=43，其余=50
+--   ⚠ 与 /etc/init.d/mcastfix 的 pon_family / onu_mcast_vlan_fresh / mcast_vid_autodetect /
+--     mcast_cfg_load **改一处必须同步另一处**（repack31 语义断言钉两侧锚点）。
+local function mcast_vid_num(s)
+	return tostring(s or ""):match("^%s*(%d+)%s*$")
+end
+
+-- 复刻 pon_family()：cmdline onu_type → /configs/autoX*Mode → ritool getsysponmode
+local function mcast_pon_family()
+	local ot = sh("cat /proc/cmdline 2>/dev/null"):match("onu_type=(%w+)") or ""
+	ot = ot:gsub("^0[xX]", "")
+	if ot:match("^6") then return "xgpon" end
+	if ot:match("^7") then return "xgspon" end
+	if ot:match("^[2345cC]") then return "xepon" end
+	if ot:match("^1") then return "gpon" end
+	if sh("test -e /configs/autoXgponMode && echo y") == "y" then return "xgpon" end
+	if sh("test -e /configs/autoXeponMode && echo y") == "y" then return "xepon" end
+	local rm = sh("ritool getsysponmode 2>/dev/null"):lower()
+	if rm:match("xepon") or rm:match("epon") then return "xepon" end
+	if rm:match("xgpon") then return "xgpon" end
+	if rm:match("gpon") then return "gpon" end
+	return "unknown"
+end
+
+-- 复刻 onu_mcast_vlan_fresh()：业务级 mcast_vlan > Web 全局 onu.main.mcast_vlan
+local function mcast_vlan_fresh()
+	for name in sh("uci -q show network 2>/dev/null"):gmatch("network[.]([^.=]+)=xpon_service") do
+		if sh("uci -q get network." .. name .. ".service_type 2>/dev/null") == "iptv"
+		   and sh("uci -q get network." .. name .. ".enable 2>/dev/null") == "1"
+		   and sh("uci -q get network." .. name .. ".mcast 2>/dev/null") == "1" then
+			local v = mcast_vid_num(sh("uci -q get network." .. name .. ".mcast_vlan 2>/dev/null"))
+			if v then return v end
+		end
+	end
+	return mcast_vid_num(sh("uci -q get onu.main.mcast_vlan 2>/dev/null"))
+end
+
+-- 复刻 mcast_vid_autodetect()：活口 10.255.x 承载口 > hwnat1 活动表项
+local function mcast_vid_autodetect()
+	for d in sh("ls -d /sys/class/net/pon_*_*_* 2>/dev/null"):gmatch("[^\r\n]+") do
+		local n = d:match("([^/]+)$") or ""
+		local v = n:match("^pon_(%d+)_")
+		if v and v ~= "0" then
+			local ip = sh("ip -4 -o addr show dev " .. n .. " 2>/dev/null")
+			for a in ip:gmatch("inet ([0-9.]+)") do
+				if a:match("^10[.]255[.]") then return v end
+			end
+		end
+	end
+	-- ⚠ 只接受**纯数字行**。sh() 内部是 `sys.exec(cmd .. " 2>&1")`，追加的重定向**覆盖**掉行内
+	--   的 `2>/dev/null` ⇒ awk 打不开 /proc/tc3162/mtk_igmp_hwnat1 时的报错文本会混进 stdout；
+	--   若直接 match("%d+") 取数，会把报错里的数字（路径里的 3162、行号 1）当成 vid。
+	--   shell 侧无此隐患：那里 `2>/dev/null` 是最后一个重定向，stderr 被真正丢弃。
+	local v2 = ""
+	for line in sh("awk '$1 ~ /^[0-9]+$/ { if ($3 ~ /^[0-9]+[.]/ && $2 ~ /^[0-9]+$/) {print $2; exit} if ($5 ~ /^[0-9]+[.]/ && $4 ~ /^[0-9]+$/) {print $4; exit} }' /proc/tc3162/mtk_igmp_hwnat1 2>/dev/null"):gmatch("[^\r\n]+") do
+		if line:match("^%d+$") then
+			v2 = line
+			break
+		end
+	end
+	if v2 ~= "" and v2 ~= "0" then return v2 end
+	return nil
+end
+
+-- 与服务同口径的有效组播 vid
+local function mcast_vid_effective()
+	local v = mcast_vlan_fresh()
+	if v then return v end
+	v = mcast_vid_num(sh("uci -q get mcastfix.main.vid 2>/dev/null"))
+	if v then return v end
+	v = mcast_vid_autodetect()
+	if v then return v end
+	local f = mcast_pon_family()
+	if f == "xgpon" or f == "xgspon" then return "43" end
+	return "50"
+end
+
+-- 组播诊断快照：一次回采定位 VIF 空表所需的全部信号，免去 SSH 进设备。
+--   vid 用 mcast_vid_effective()（与服务同口径）；只取数字段防御注入。
+methods.iptvDiag = {
+	call = function()
+		local vid = mcast_vid_effective()
+		local mif = "pon_" .. vid .. "_0_1"
+		local ipraw = sh("ip link show 2>&1")  -- [fix] busybox ip 不支持 -br, 原命令只吐 usage
+		-- ⚠ sh() = sys.exec(cmd .. " 2>&1")，追加的重定向会覆盖行内 2>/dev/null ⇒ 不能直接
+		--   cat：文件不存在时 "cat: ...: No such file or directory" 会被当成内容显示在诊断页。
+		--   先 test -e 再读；缺失统一成 __MISSING__ 交给调用点翻译。
+		local function rd(p)
+			return sh("test -e " .. p .. " && cat " .. p .. " 2>/dev/null || echo __MISSING__")
+		end
+		local function f(p)
+			local o = rd(p)
+			return (o ~= "" and o ~= "__MISSING__") and o or "(空/不存在)"
+		end
+		local fv = rd("/proc/sys/net/ipv4/conf/" .. mif .. "/force_igmp_version")
+		fv = (fv ~= "__MISSING__") and fv or ""
+		return {
+			vid        = vid,
+			mif        = mif,
+			ip_broken  = (ipraw:match("Error relocating") ~= nil),
+			links      = (ipraw ~= "") and ipraw or "(无输出)",
+			igmpd_pid  = sh("pidof igmpd 2>/dev/null"),
+			vif        = f("/proc/net/ip_mr_vif"),
+			conf       = f("/configs/igmprt.conf"),
+			force_igmp_version = (fv ~= "") and fv or "(n/a)",
+			syslog     = sh("logread 2>/dev/null | grep -i mcastfix | tail -25"),
+		}
+	end
+}
+
+----------------------------------------------------------------------
+-- 写: 语音 / BOSA / RI（占位 —— 原 controller 未实现具体上传逻辑，
+--     保留端点以便前端统一，实际动作需结合后续脚本补齐）
+----------------------------------------------------------------------
+-- setVoice —— 写语音配置。
+-- kv 是**多行 k=v 文本**（键空间与 getVoice 输出完全对称）：
+--   line.<1|2>.<enable|registrar|proxy|domain|uri|register_username|username|
+--                auth_username|display_name|transport|port|expires|outbound_proxy|password>
+--   sdk.<Section>.<Key>        Section 必须是 11 个白名单节之一
+--   codec.<0|1>.ptime=N
+--   codec.<0|1>.entry.<0-8>.<codec|enable|priority>=V
+-- 为什么用 blob 而不是逐键 args：键是动态的（sdk.<节>.<字段>），
+--   而 validateArgs 要求 args 是固定表 —— 逐键声明做不到。
+-- 这里只做**形状**校验（防御性）；**权威校验在 onu-ctl 的 voice_check_kv**
+--   （值可打印 ASCII + 长度 + 节白名单 + 数字范围），它不通过就整条拒绝。
+methods.setVoice = {
+	args = { kv = "", apply = "1" },
+	call = function(args)
+		local blob  = tostring(args.kv or "")
+		local apply = tostring(args.apply or "1")
+		if apply ~= "0" and apply ~= "1" then apply = "1" end
+
+		local list, bad = {}, nil
+		for line in blob:gmatch("[^\n]+") do
+			line = line:gsub("^%s+", ""):gsub("%s+$", "")
+			if line ~= "" then
+				local k, v = line:match("^([^=]+)=(.*)$")
+				if not k then
+					bad = "行格式应为 k=v: " .. line
+				elseif not (k:match("^line%.[12]%.[%w_]+$")
+				         or k:match("^sdk%.[%w_]+%.[%w_]+$")
+				         or k:match("^codec%.[01]%.[%w_%.]+$")) then
+					bad = "键不在允许空间: " .. k
+				else
+					list[#list + 1] = k .. "=" .. tostring(v)
+				end
+			end
+			if bad then break end
+		end
+		if bad then return { error = bad } end
+		if #list == 0 then return { error = "无有效字段（kv 为空）" } end
+
+		list[#list + 1] = "apply=" .. apply
+		return { output = ctlv_raw("voice_set", list), count = #list - 1, apply = apply }
+	end
+}
+
+-- voiceApply —— 不改配置，只 commit + 重启语音进程
+methods.voiceApply = {
+	args = { noif = "0" },
+	call = function(args)
+		local arg = (tostring(args.noif or "0") == "1") and "noif" or ""
+		return { output = sh(CTL .. " voice_apply " .. arg) }
+	end
+}
+-- ---------------------------------------------------------------------
+-- 写: BOSA / RI 备份上传与落地（2026-09-17 移植）
+--
+-- 【口径】上传的是"备份的分区文件"，**离线解析后交给相关 uci / 应用**，不写 flash。
+--   ri.bin   = mtd7 备份 -> 解析 -> uci xpon.device.{gpon_sn,epon_sn,gpon_vendor_id,
+--              board_id,mnemonic} + network br-lan macaddr
+--   bosa.bin = mtd6 备份 -> 解析 -> /etc/lddla/bob.conf
+--   偏移表与验证见 040g-md/RI-MTD7-FORMAT.md
+--
+-- 【上传怎么进来】rpcd 只做 JSON-RPC，**不处理 multipart**，所以 file 参数是
+--   "服务器上已上传的文件路径"：前端先用 ui.uploadFile() 走 /cgi-bin/cgi-upload
+--   把文件落到 /etc/luci-uploads/，再把返回路径传进来。这里限制路径前缀，
+--   避免变成任意文件读取端点。
+-- ---------------------------------------------------------------------
+local function upload_path(f)
+	f = tostring(f or "")
+	if f == "" then return nil end
+	if f:match("^/etc/luci%-uploads/[%w%._%-]+$") or f:match("^/tmp/[%w%._%-]+$") then
+		return f
+	end
+	return nil
+end
+
+methods.riUpload = {
+	args = { file = "" },
+	call = function(args)
+		local f = upload_path(args.file)
+		if not f then return { error = "file 无效（需为 /etc/luci-uploads/ 或 /tmp/ 下的文件名）" } end
+		return { output = ctl("ri_upload", f) }
+	end
+}
+
+methods.riApply = {
+	call = function() return { output = ctl("ri_apply") } end
+}
+
+methods.bosaUpload = {
+	args = { file = "" },
+	call = function(args)
+		local f = upload_path(args.file)
+		if not f then return { error = "file 无效（需为 /etc/luci-uploads/ 或 /tmp/ 下的文件名）" } end
+		return { output = ctl("bosa_upload", f) }
+	end
+}
+
+methods.bosaApply = {
+	args = { reload = "0" },
+	call = function(args)
+		local extra = {}
+		if tostring(args.reload or "0") == "1" then extra[1] = "--reload" end
+		return { output = ctl("bosa_apply", unpack(extra)) }
+	end
+}
+
+----------------------------------------------------------------------
+-- ======================================================================
+-- LAN 桥管理（独立调 /usr/bin/onu-lanctl，不经 onu-ctl）
+--   底层唯一真源 = onu-lanctl + onu-lan-bind.sh；不写 network config device
+-- ======================================================================
+local LANCTL = "/usr/bin/onu-lanctl"
+local function lctl(...)
+	local c = LANCTL
+	for i = 1, select("#", ...) do
+		local a = select(i, ...)
+		if a ~= nil and a ~= "" then c = c .. " " .. q(vclean(a) or "") end
+	end
+	return sh(c)
+end
+
+methods.getLanBridge = {
+	call = function()
+		return { raw = lctl("status") }
+	end
+}
+methods.lanApply = {
+	call = function()
+		return { output = lctl("apply") }
+	end
+}
+methods.lanReset = {
+	call = function()
+		return { output = lctl("reset") }
+	end
+}
+methods.lanPort = {   -- 单口链路 up/down（onu-lanctl 原生）
+	args = { dev = "", act = "" },
+	call = function(a)
+		return { output = lctl("port", a.dev, a.act) }
+	end
+}
+methods.lanMember = { -- br-lan 成员摘除/恢复
+	args = { act = "", eth = "" },
+	call = function(a)
+		if a.act == "remove" then return { output = lctl("bind", "lan", "remove", a.eth) } end
+		if a.act == "add"    then return { output = lctl("bind", "lan", "add", a.eth) } end
+		return { error = "act 只能 remove/add" }
+	end
+}
+methods.lanExcludes = {
+	call = function()
+		return { raw = lctl("bind", "lan", "excludes") }
+	end
+}
+methods.lanWatch = {
+	args = { act = "" },
+	call = function(a)
+		local act = a.act or "status"
+		if act == "status" then return { raw = lctl("bind", "watch", "status") } end
+		if act == "start" or act == "stop" then return { output = lctl("bind", "watch", act) } end
+		return { error = "act 只能 start/stop/status" }
+	end
+}
+methods.netifdRestart = {
+	call = function()
+		return { output = lctl("netifd-restart") }
+	end
+}
+methods.bindList = {
+	call = function()
+		return { raw = lctl("bind", "list") }
+	end
+}
+methods.bindAdd = {
+	args = { type = "", pondev = "", eth = "", vid = "" },
+	call = function(a)
+		local t = a.type or ""
+		if t == "port" then
+			return { output = lctl("bind", "port", a.pondev, a.eth) }
+		elseif t == "vlan" then
+			return { output = lctl("bind", "vlan", a.pondev, a.eth, a.vid) }
+		end
+		return { error = "type 只能 port/vlan" }
+	end
+}
+methods.bindFlood = {
+	args = { pondev = "", act = "" },
+	call = function(a)
+		local act = a.act or "on"
+		return { output = lctl("bind", "flood", a.pondev, act) }
+	end
+}
+methods.bindDel = {
+	args = { bridge = "" },
+	call = function(a)
+		return { output = lctl("bind", "del", a.bridge) }
+	end
+}
+
+-- dispatch
+----------------------------------------------------------------------
+local function parseInput()
+	local parser = json.new()
+	local chunk
+	repeat
+		chunk = io.read(4096)
+		if chunk then parser:parse(chunk) end
+	until not chunk
+	return parser:get() or {}
+end
+
+local function validateArgs(func, uargs)
+	local method = methods[func]
+	if not method then
+		print(json.stringify({ error = "Method not found" }))
+		os.exit(1)
+	end
+	if type(uargs) ~= "table" then
+		print(json.stringify({ error = "Invalid arguments" }))
+		os.exit(1)
+	end
+	uargs.ubus_rpc_session = nil
+	local margs = method.args or {}
+	for k, v in pairs(uargs) do
+		if margs[k] == nil or (v ~= nil and type(v) ~= type(margs[k])) then
+			print(json.stringify({ error = "Invalid arguments: " .. tostring(k) }))
+			os.exit(1)
+		end
+	end
+	return method
+end
+
+if arg[1] == "list" then
+	local rv = {}
+	for name, m in pairs(methods) do rv[name] = m.args or {} end
+	print((json.stringify(rv):gsub(":%[%]", ":{}")))
+elseif arg[1] == "call" then
+	local args   = parseInput()
+	local method = validateArgs(arg[2], args)
+	local result, code = method.call(args)
+	print((json.stringify(result):gsub("^%[%]$", "{}")))
+	os.exit(code or 0)
+end

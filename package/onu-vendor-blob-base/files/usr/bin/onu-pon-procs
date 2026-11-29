@@ -1,0 +1,13 @@
+#!/bin/sh
+# 列出 PON 管理进程（fhoam/fhomci）与 procd 实例，供 LuCI 调试页调用。
+# 说明：厂商进程经 glibc-run 拉起，comm=ld-linux，pidof 不可用，故按 /proc/*/cmdline 匹配。
+found=0
+for f in /proc/[0-9]*/cmdline; do
+    c=$(tr '\0' ' ' <"$f" 2>/dev/null)
+    case "$c" in
+        *bin/fhoam*|*bin/fhomci*) echo "${f#/proc/}: $c"; found=1 ;;
+    esac
+done
+[ $found -eq 0 ] && echo "(no fhoam/fhomci running)"
+echo "--- procd: onu-pon-chain ---"
+ubus call service list '{"name":"onu-pon-chain"}' 2>/dev/null

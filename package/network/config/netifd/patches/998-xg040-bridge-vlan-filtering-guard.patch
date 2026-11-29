@@ -1,0 +1,14 @@
+--- a/system-linux.c
++++ b/system-linux.c
+@@ -1435,7 +1435,10 @@
+ 		nla_put_u64(msg, IFLA_BR_MCAST_STARTUP_QUERY_INTVL, val);
+ 	}
+ 
+-	nla_put_u8(msg, IFLA_BR_VLAN_FILTERING, !!cfg->vlan_filtering);
++	/* [xg040 2026-11-28] 本内核 CONFIG_BRIDGE_VLAN_FILTERING=n，无条件下发该属性
++	 * 会让 bridge 创建返回 -EOPNOTSUPP(建桥失败 -10)。仅在显式开启时才下发。 */
++	if (cfg->vlan_filtering)
++		nla_put_u8(msg, IFLA_BR_VLAN_FILTERING, 1);
+ 	nla_put_u16(msg, IFLA_BR_PRIORITY, cfg->priority);
+ 	nla_put_u32(msg, IFLA_BR_HELLO_TIME, sec_to_jiffies(cfg->hello_time));
+ 	nla_put_u32(msg, IFLA_BR_MAX_AGE, sec_to_jiffies(cfg->max_age));

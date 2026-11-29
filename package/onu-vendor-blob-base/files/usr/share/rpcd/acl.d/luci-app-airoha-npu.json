@@ -1,0 +1,16 @@
+{
+	"luci-app-airoha-npu": {
+		"description": "Grant access to Airoha NPU status and offload controls",
+		"read": {
+			"ubus": {
+				"luci.airoha_npu": [ "getStatus", "getPpeEntries", "getTokenInfo", "getFrameEngine", "getMulticastAccel", "getGroAccel", "getFlowOffload" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.airoha_npu": [ "setMulticastAccel", "setGroAccel", "setFlowOffload" ],
+				"uci": [ "set", "commit" ]
+			}
+		}
+	}
+}

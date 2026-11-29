@@ -1,0 +1,11 @@
+# [方向 E / v3] XG040 板型与 6.6 端点配置（不覆盖 etc/config/xg040）
+config main 'main'
+	option hwcfg '0x40000012'
+	option onu_type '62'
+	option pon_mode 'epon'
+	option bosa_table '/fhdata/table'
+	option lan_ports 'eth0 eth1 eth2 eth3'
+	option tx_disable_gpio '38'
+	# LAN 桥接上行口：默认空（当前业务走 veip0.1025 PPPoE，不走桥）。
+	# 仅当 OLT 下发 VLAN45 桥业务时才改成 'veip0.45'，把 PON 口并入 br-lan。
+	option lan_bridge_upstream ''

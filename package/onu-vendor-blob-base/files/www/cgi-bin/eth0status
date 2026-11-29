@@ -1,0 +1,25 @@
+#!/bin/sh
+# [OVERVIEW_ETH0_V1] eth0(2.5G) 状态：carrier 可能是内部常链，须结合收包判定外接设备
+DEV=eth0
+printf 'Content-Type: application/json\r\n\r\n'
+if [ ! -d /sys/class/net/$DEV ]; then
+	printf '{"dev":"eth0","status":"down","rx":0,"tx":0,"speed":"-","duplex":"-","mac":""}\n'
+	exit 0
+fi
+oper=$(cat /sys/class/net/$DEV/operstate 2>/dev/null)
+carrier=$(cat /sys/class/net/$DEV/carrier 2>/dev/null)
+rx=$(cat /sys/class/net/$DEV/statistics/rx_bytes 2>/dev/null)
+tx=$(cat /sys/class/net/$DEV/statistics/tx_bytes 2>/dev/null)
+speed=$(cat /sys/class/net/$DEV/speed 2>/dev/null)
+duplex=$(cat /sys/class/net/$DEV/duplex 2>/dev/null)
+mac=$(cat /sys/class/net/$DEV/address 2>/dev/null)
+[ -z "$rx" ] && rx=0
+[ -z "$tx" ] && tx=0
+[ -z "$speed" ] && speed=-
+[ -z "$duplex" ] && duplex=-
+st=down
+if [ "$oper" = "up" ] || { [ "$carrier" = "1" ] && [ "$rx" -gt 0 ]; }; then
+	st=up
+fi
+printf '{"dev":"eth0","status":"%s","rx":%s,"tx":%s,"speed":"%s","duplex":"%s","mac":"%s"}\n' \
+	"$st" "$rx" "$tx" "$speed" "$duplex" "$mac"

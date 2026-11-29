@@ -1,0 +1,27 @@
+#!/bin/sh
+# i2c_debug 安全守卫（随固件固化）：默认只读；写标定命令必须显式 ONU_I2C_ALLOW_WRITE=1
+# 真实程序是 glibc ELF：/fhrom/bin/i2c_debug，依赖 /opt/vendor/6.6/lib
+REAL=/fhrom/bin/i2c_debug
+V6LIB=/opt/vendor/6.6/lib
+cmd=${1:-}
+log() { echo "$(date '+%F %T') $*" >> /tmp/i2c_debug_guard.log 2>/dev/null; logger -t i2c-guard "$*"; }
+
+case "$cmd" in
+    getver|gettag|getchipid|getchipid_down|read|test_table)
+        ;;
+    initopt|saveopt|write|write_test|passwd|settag|softreset|clear|clr|cal|"")
+        if [ "${ONU_I2C_ALLOW_WRITE:-0}" != "1" ]; then
+            log "BLOCKED cmd='${cmd:-<none>}'"
+            echo "i2c-guard: '$cmd' 会写标定，已拦截；确认 /fhbak 备份后设 ONU_I2C_ALLOW_WRITE=1 再执行" >&2
+            exit 1
+        fi
+        log "ALLOWED write cmd='$cmd'"
+        ;;
+    *)
+        log "BLOCKED unknown cmd='$cmd'"
+        echo "i2c-guard: 未知命令 '$cmd' 已拦截" >&2
+        exit 1
+        ;;
+esac
+
+exec env LD_LIBRARY_PATH="/lib:/usr/lib:/fhrom/lib:$V6LIB" "$REAL" "$@"
