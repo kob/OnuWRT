@@ -39,6 +39,9 @@ bash "$IMG/resolve-conflicts.sh"
 #   标准链(S50uhttpd/S19dropbear/S20network...)缺失致 uhttpd 等不开机自启。
 #   以 onu-vendor-blob-base 自带 rc.d 软链为权威清单重建, 消除 VM(软链继承)与 CI 的差异。
 bash "$IMG/ensure-rc-links.sh"
+# [rc.d onu 链] 标准链重建后，按各 init.d 的 START/STOP 声明自动生成 onu 自研服务链。
+#   云编译从头 make world 漏生成这些链，致 onu-cfgrestore/nat/portctl/rps/igmpproxy 等不自启。
+bash "$IMG/auto-rc-links.sh"
 
 # [xg040] 版本号自动生成：按编译选型(MODEL / .config 激活的型号 blob)拼出
 #   OnuWRT R<日期>-<芯片>-<厂家>-<型号>，写进两个戳。必须在 package/install 之后
