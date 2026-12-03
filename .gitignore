@@ -12,6 +12,7 @@
 /bin/
 /tmp/
 image/*.bin
+!image/base-mainimg.bin
 image/*.img
 image/*.sqfs
 image/kernel.bin
@@ -23,6 +24,7 @@ image/rootfs-unpacked2/
 
 # --- DTB 二进制产物（由 make_dtb_40m.py 生成；保留脚本与 .dtb 源可按需取消注释）---
 image/dtb-40m.dtb
+!image/dtb-40m.dtb
 image/dtb-40m.6part.bak
 
 # --- 备份文件（.bak/.old/.orig）---
