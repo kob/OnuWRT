@@ -34,6 +34,18 @@ jobs:
             mkdir -p "$d"
           done
 
+      - name: Fetch toolchain and tools from ImmortalWrt mainline
+        run: |
+          cd /tmp
+          git clone --depth 1 --branch openwrt-24.10 https://github.com/immortalwrt/immortalwrt.git mainline
+          cd $GITHUB_WORKSPACE
+          for d in toolchain tools; do
+            rm -rf "$d"
+            cp -a "/tmp/mainline/$d" "$d"
+            echo "restored $d from mainline ($(ls $d | wc -l) entries)"
+          done
+          [ -f toolchain/Makefile ] && [ -f toolchain/Config.in ] || { echo 'ERROR: toolchain incomplete'; exit 1; }
+
       - name: Update and install feeds
         run: |
           cd $GITHUB_WORKSPACE
