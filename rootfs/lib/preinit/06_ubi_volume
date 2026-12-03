@@ -1,0 +1,470 @@
+#!/bin/sh
+# XG-040G-MD: 在 data/apps 分区的 UBI (ubi0) 上维护 rootfs_data 卷 (overlay 持久化)
+#
+# ★ 2026-09-21 修复：全新机器刷最新固件后没有挂载 overlay 的根因
+#   09-18 这版被改成"保守版"：只在卷已存在时挂载，不建卷、不格式化。
+#   后果：全新机器的 mtd13 上只有原厂遗留卷（或空 UBI），根本没有 rootfs_data 卷
+#         -> 本脚本直接 return 1 -> mount_root 找不到可用 overlay -> 无 pivot
+#         -> / 只读、/overlay 不挂载。（旧真机因为以前跑过带建卷逻辑的固件，
+#            卷已存在所以能挂 —— 只有全新机器暴露这个问题）
+#   本版恢复建卷链路：清遗留卷 -> ubimkvol rootfs_data -> mkfs.ubifs -> 预置布局。
+#
+# mtd13 本来就是 UBI（原厂已格式化，备份 mtd13.bin 头部即 UBI#），
+# 所以 05_ubi_init 只做 attach，不会走到 ubiformat。
+#
+# AXON fork 的 mount_overlay 要求卷内预置 upper/work (+ .fs_state=READY):
+#   .fs_state 必须是**符号链接且 readlink 结果为 "2"** (fstools 用 readlink 读),
+#   空卷会让 mount_root 静默退出: 无 pivot 无 tmpfs 回退, / 永远只读。
+#
+# [FIX 186] mkfs.ubifs is now a musl static binary; no LD_LIBRARY_PATH needed.
+# The env LD_LIBRARY_PATH=VLIB below is kept only for back-compat with the old glibc build.
+#
+# ★625 (2026-11-09) 方案2「卷外配置备份 + 坏卷自愈」：
+#   背景：真机 11-08 重启后 UBIFS 索引节点坏 (LEB 53:37640 全 0xFF)。
+#   UBIFS 挂载是惰性的（只读 master+journal，索引节点按需读），mount/touch 测试
+#   全部通过，起来后 procd 查 /etc/passwd 才踩爆 -> 死循环，只能手动重格，配置全丢。
+#   z56③ 的 mount+touch 检测挡不住这种坏法。光猫不能因断电就起不来断网，本版：
+#   1) rootfs_data 不再 -m 全占，预留 CFG_RESERVE_MB 建 cfg_backup 卷（卷外）；
+#      /usr/bin/xg040-cfgbak.sh (init.d/xg040-cfgbak) 定时把生效配置 tar 进该卷；
+#   2) 开机深度校验：find 全索引遍历 + 二次写测试，失败即坏卷 -> 自动重格；
+#   3) 重格/迁移后回灌：优先 cfg_backup 卷的 cfgbak.tgz，兜底从坏卷抢救的 upper/etc；
+#   4) 旧机迁移：rootfs_data -m 全占且无 cfg_backup 卷 -> 无损重建双卷并回灌。
+#   UBIFS 无 fsck，压在坏索引 B-tree 支上的文件救不回；cfg_backup 把丢失压到
+#   "距上次备份的增量"，定时跑基本为零。
+#
+# ★625c (2026-11-09) 备份落点分流（用户拍板）：
+#   厂商 19 分区表机（/proc/mtd 有 nsb_master）：不再建/用 cfg_backup UBI 卷，
+#     必要配置 tar 后只写 mtd10 "config" 分区【末尾最后一个擦除块】(自留块；
+#     其余字节永不触碰，原厂数据保持不变；zcat 到流尾自动停)。rootfs_data -m 全占。
+#   mtdnl 机：维持上述卷内备份不变。
+#   旧版已建 cfg_backup 卷的机器：健康分支检测到即转存 mtd config 后删卷重建
+#     （md_vendor_drop_cfgbak）；坏卷分支暂留该卷作回灌兜底源。
+
+VLIB=/opt/vendor/lib:/usr/vendor/lib:/rom/usr/vendor/lib:/lib:/usr/lib:/lib64
+
+CFG_RESERVE_MB=4
+
+volume_node() {
+        local ubi_num name name_path
+        ubi_num="$1"
+        name="$2"
+
+        for name_path in /sys/class/ubi/ubi${ubi_num}_*/name; do
+                [ -f "$name_path" ] || continue
+                [ "$(cat "$name_path")" = "$name" ] || continue
+                basename "$(dirname "$name_path")"
+                return
+        done
+}
+
+md_console() {
+        echo "$@" > /dev/console 2>/dev/null
+        echo "$@"
+}
+
+md_uinfo() {
+	# 从 ubinfo 输出抓指定行里的第一个纯数字字段（ioctl 路径，不依赖 sysfs 属性集）
+	ubinfo "$1" 2>/dev/null | awk -v pat="$2" '$0 ~ pat { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { print $i; exit } }'
+}
+# ★625c: 厂商 19 分区表判定（nsb_master 超级块分区只在厂商表存在）
+md_is_vendor_table() {
+	grep -q nsb_master /proc/mtd 2>/dev/null
+}
+
+# ★625c: 按名字精确匹配找 config 裸分区序号（绝不硬编码 mtd 序号）
+md_cfg_mtd_index() {
+	awk '$4 == "\"config\"" { i = $1; sub("mtd", "", i); sub(":", "", i); print i; exit }' /proc/mtd 2>/dev/null
+}
+
+# ★625c-r2: 自留块几何 -> "idx offset erasesize"（分区末尾最后一个擦除块，其余永不触碰）
+md_cfg_mtd_geo() {
+	local idx sz es
+	idx=$(md_cfg_mtd_index)
+	[ -n "$idx" ] || return 1
+	sz=$(cat "/sys/class/mtd/mtd$idx/size" 2>/dev/null)
+	es=$(cat "/sys/class/mtd/mtd$idx/erasesize" 2>/dev/null)
+	case "$sz$es" in ''|*[!0-9]*) return 1;; esac
+	[ "$sz" -gt "$es" ] || return 1
+	echo "$idx $((sz - es)) $es"
+}
+
+# 自留块是否为有效 gzip tar（dd 跳到自留块|zcat 到流尾|tar t；FF 填充自然被忽略）
+md_cfg_mtd_valid() {
+	local geo
+	geo=$(md_cfg_mtd_geo) || return 1
+	set -- $geo
+	dd if="/dev/mtdblock$1" bs=1024 skip=$(($2 / 1024)) 2>/dev/null | \
+		zcat 2>/dev/null | tar t >/dev/null 2>&1
+}
+
+# 把 tgz 写进自留块（块头判定保原厂数据 + mtd_debug 擦写自留块 + 读回校验）
+md_cfg_mtd_write() {
+	local tgz="$1" geo idx off es head fsize
+	[ -s "$tgz" ] || return 1
+	geo=$(md_cfg_mtd_geo) || return 1
+	set -- $geo
+	idx=$1; off=$2; es=$3
+	fsize=$(wc -c < "$tgz")
+	[ "$fsize" -gt 0 ] || return 1
+	[ "$fsize" -le "$es" ] || return 1
+	[ -e "/dev/mtd$idx" ] || mknod "/dev/mtd$idx" c 90 $((idx * 2)) 2>/dev/null
+	[ -e "/dev/mtdblock$idx" ] || mknod "/dev/mtdblock$idx" b 31 "$idx" 2>/dev/null
+	# 块头判定: 1f8b=上次的备份(擦写更新) / ffffffff=空块(直写) / 其他=原厂数据(拒写,绝不触碰)
+	head=$(dd if="/dev/mtdblock$idx" bs=1 skip="$off" count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')
+	case "$head" in
+		1f8b*) mtd_debug erase "/dev/mtd$idx" "$off" "$es" >/dev/null 2>&1 || return 1 ;;
+		ffffffff) : ;;
+		*) md_console "MD: cfg backup block in use (head=$head) -> refuse, mtd config untouched"; return 1 ;;
+	esac
+	mtd_debug write "/dev/mtd$idx" "$off" "$fsize" "$tgz" >/dev/null 2>&1 || return 1
+	sync
+	md_cfg_mtd_valid ""
+}
+
+
+md_init_overlay_layout() {
+        local mnt="$1"
+        mkdir -p "$mnt/upper" "$mnt/work"
+        [ -L "$mnt/.fs_state" ] || ln -s 2 "$mnt/.fs_state" 2>/dev/null
+}
+
+# 把 upper/etc 打成 tgz (抢救/迁移共用)；成功且非空 return 0
+md_tar_etc() {
+        local upper="$1" out="$2"
+        [ -d "$upper/etc" ] || return 1
+        tar czf "$out" -C "$upper" etc 2>/dev/null
+        [ -s "$out" ]
+}
+
+# 从 cfg_backup 卷取备份 -> $1；取到 return 0
+md_fetch_bak() {
+        local out="$1" bnode mnt=/dev/.mdbak got=0 geo
+	# ★625c-r2: 厂商表机 -> 备份在分区末尾自留块（其余字节永不触碰）
+	if md_is_vendor_table; then
+		geo=$(md_cfg_mtd_geo)
+		if [ -n "$geo" ] && md_cfg_mtd_valid ""; then
+			set -- $geo
+			dd if="/dev/mtdblock$1" bs=1024 skip=$(($2 / 1024)) 2>/dev/null | \
+				zcat 2>/dev/null > "$out"
+			[ -s "$out" ] && return 0
+		fi
+		# 自留块无有效备份 -> 回落旧 cfg_backup 卷（一次性迁移源）
+	fi
+        bnode=$(volume_node 0 cfg_backup)
+        [ -n "$bnode" ] || return 1
+        [ -e "/dev/$bnode" ] || \
+                mknod "/dev/$bnode" c $(sed 's/:/ /g' /sys/class/ubi/$bnode/dev)
+        mkdir -p "$mnt"
+        mount -t ubifs "/dev/$bnode" "$mnt" 2>/dev/null || return 1
+        if [ -s "$mnt/cfgbak.tgz" ]; then
+                cp "$mnt/cfgbak.tgz" "$out"; got=1
+        elif [ -s "$mnt/cfgbak.prev" ]; then
+                cp "$mnt/cfgbak.prev" "$out"; got=1
+        fi
+        umount "$mnt" 2>/dev/null
+        rmdir "$mnt" 2>/dev/null
+        [ "$got" = "1" ]
+}
+
+# 回灌: tgz 解到卷的 upper/
+md_restore_etc() {
+        local tgz="$1" mnt="$2"
+        [ -s "$tgz" ] || return 1
+        mkdir -p "$mnt/upper"
+        tar xzf "$tgz" -C "$mnt/upper" 2>/dev/null && return 0
+        # ★625c: vendor 裸分区取回的是 zcat 解出的裸 tar（无 gzip 壳）
+        tar xf "$tgz" -C "$mnt/upper" 2>/dev/null && return 0
+        return 1
+}
+
+# mkfs 单个 UBI 卷 (几何参数从卷级 sysfs 取；!! 空值进 $(( )) 会中止 preinit，先校验)
+md_mkfs_volume() {
+        local vol_node="$1" vol_bytes vol_lebs leb_size min_io
+        # ★628 (2026-11-12): preinit 期 /dev 是 tmpfs 且无 udev, 新建 UBI 卷没有设备节点;
+        #   ubinfo 打不开 -> md_uinfo 取空 -> 静默 return 1 -> 裸卷 -> overlay 回退 ramoverlay
+        [ -e "/dev/$vol_node" ] || \
+                mknod "/dev/$vol_node" c $(sed 's/:/ /g' "/sys/class/ubi/$vol_node/dev" 2>/dev/null) 2>/dev/null
+        # ★625b: sysfs 可能缺属性 -> ubinfo 解析（卷 LEB 数 + 设备 LEB 尺寸/min_io）
+        vol_lebs=$(md_uinfo "/dev/$vol_node" 'Size:')
+        leb_size=$(md_uinfo /dev/ubi0 'Logical eraseblock size')
+        min_io=$(md_uinfo /dev/ubi0 'Minimum input/output')
+        case "$min_io" in ''|*[!0-9]*) min_io=2048;; esac
+        case "$vol_lebs$leb_size" in
+                ''|*[!0-9]*)
+                        md_console "MD: mkfs.ubifs geometry BAD (lebs='$vol_lebs' leb='$leb_size')"
+                        return 1;;
+        esac
+        [ "$vol_lebs" -gt 0 ] || return 1
+        [ "$leb_size" -gt 0 ] || return 1
+        md_console "MD: mkfs.ubifs -y -m $min_io -e $leb_size -c $vol_lebs /dev/$vol_node"
+        env LD_LIBRARY_PATH="$VLIB" \
+                mkfs.ubifs -y -m "$min_io" -e "$leb_size" -c "$vol_lebs" \
+                "/dev/$vol_node" || return 1
+}
+
+# 建 rootfs_data + cfg_backup 双卷 (rootfs_data 预留 CFG_RESERVE_MB)
+# 调用点：全新机/迁移后，遗留卷已清；失败时回退 -m 全占（无备份可用，不影响 overlay）
+md_create_dual_volumes() {
+        local avail leb need_bak data_bytes data_lebs vol_node
+	# ★625c: 厂商表机备份在 mtd config 裸分区，UBI 只留 rootfs_data（-m 全占）
+	if md_is_vendor_table; then
+		md_console "MD: vendor table -> rootfs_data -m full (cfg backup on mtd config)"
+		ubimkvol /dev/ubi0 -N rootfs_data -m || return 1
+		return 0
+	fi
+        # ★625b: logical_eraseblock_size 在部分厂商内核不存在 -> ubinfo 解析
+        avail=$(md_uinfo /dev/ubi0 'available logical eraseblocks')
+        leb=$(md_uinfo /dev/ubi0 'Logical eraseblock size')
+        case "$avail$leb" in ''|*[!0-9]*) avail="";; esac
+        case "$leb" in ''|0|*[!0-9]*) avail="";; esac
+        if [ -n "$avail" ] && [ "$avail" -gt 0 ]; then
+                need_bak=$(( (CFG_RESERVE_MB * 1024 * 1024 + leb - 1) / leb ))
+                data_lebs=$(( avail - need_bak ))
+                if [ "$data_lebs" -gt 0 ]; then
+                        data_bytes=$(( data_lebs * leb ))
+                        md_console "MD: create rootfs_data (${data_lebs} LEBs, reserve ${CFG_RESERVE_MB}MB for cfg_backup)"
+                        if ubimkvol /dev/ubi0 -N rootfs_data -s "$data_bytes"; then
+                                ubimkvol /dev/ubi0 -N cfg_backup -m && return 0
+                                # cfg_backup 建失败：删掉重建 -m 全占，保 overlay
+                                ubirmvol /dev/ubi0 -N rootfs_data 2>/dev/null
+                        fi
+                fi
+        fi
+        md_console "MD: create volume rootfs_data (full, no cfg_backup reserve)"
+        ubimkvol /dev/ubi0 -N rootfs_data -m || return 1
+        return 0
+}
+
+# 挂上卷做"回灌(可选)+布局"，然后卸载。$1=vol_node $2=回灌源(可空)
+md_mount_restore_layout() {
+        local vol_node="$1" src="$2" test=/dev/.mdubitest
+        [ -e "/dev/$vol_node" ] || \
+                mknod "/dev/$vol_node" c $(sed 's/:/ /g' /sys/class/ubi/$vol_node/dev 2>/dev/null) 2>/dev/null || mknod "/dev/$vol_node" c $(ubinfo "/dev/$vol_node" 2>/dev/null | sed -n 's/.*major\/minor:[[:space:]]*\([0-9]*\):\([0-9]*\).*/\1 \2/p')
+        mkdir -p "$test"
+        if mount -t ubifs "/dev/$vol_node" "$test" 2>/dev/null; then
+                if [ -n "$src" ] && md_restore_etc "$src" "$test"; then
+                        md_console "MD: config restored from $(basename "$src")"
+                fi
+                md_init_overlay_layout "$test"
+                umount "$test"
+                md_console "MD: rootfs_data formatted, overlay ready"
+        else
+                md_console "MD: mkfs done but mount STILL failed"
+        fi
+        rmdir "$test" 2>/dev/null
+}
+
+# 坏卷重格流程：卷须已 umount。$1=vol_node $2=抢救 tgz(可空)
+md_reformat_data() {
+        local vol_node="$1" rescue="$2" src=""
+        # 回灌源优先级: cfg_backup 卷(定时任务最新) > 坏卷抢救(当天改动但可能残缺)
+        if md_fetch_bak /dev/.md-cfgbak.tgz; then
+                src=/dev/.md-cfgbak.tgz
+        else
+                [ -s "$rescue" ] && src="$rescue"
+        fi
+        md_mkfs_volume "$vol_node" || return 1
+        md_mount_restore_layout "$vol_node" "$src"
+}
+
+# 旧机迁移：rootfs_data -m 全占且无 cfg_backup -> 无损重建双卷
+md_migrate_reserve() {
+        local vol_node="$1" tgz=/dev/.md-migrate.tgz test=/dev/.mdubitest rescued=0
+        # 卷此刻挂载在 $test (调用方健康分支)
+        if md_tar_etc "$test/upper" "$tgz"; then
+                rescued=1
+                md_console "MD: rescued upper/etc before migrate"
+        fi
+        umount "$test" 2>/dev/null
+        rmdir "$test" 2>/dev/null
+        md_console "MD: migrating rootfs_data to reserve cfg_backup volume"
+        ubirmvol /dev/ubi0 -n "${vol_node#ubi0_}" 2>/dev/null || return 1
+        md_create_dual_volumes || return 1
+        vol_node=$(volume_node 0 rootfs_data)
+        [ -n "$vol_node" ] || return 1
+        md_mkfs_volume "$vol_node" || return 1
+        local src=""
+        if md_fetch_bak /dev/.md-cfgbak.tgz; then src=/dev/.md-cfgbak.tgz; fi
+        [ -n "$src" ] || { [ "$rescued" = "1" ] && src="$tgz"; }
+        md_mount_restore_layout "$vol_node" "$src"
+}
+
+# ★625c 厂商表机一次性迁移：转存 cfg_backup 卷内容 -> 删卷 -> rootfs_data 重建 -m 全占
+# 调用点：健康分支，rootfs_data 此刻挂载在 /dev/.mdubitest
+md_vendor_drop_cfgbak() {
+	local vol_node="$1" tgz=/dev/.md-drop.tgz test=/dev/.mdubitest src=""
+	if md_fetch_bak /dev/.md-volbak.tgz; then
+		md_cfg_mtd_write /dev/.md-volbak.tgz && \
+			md_console "MD: cfg backup consolidated on mtd config"
+	fi
+	if md_tar_etc "$test/upper" "$tgz"; then
+		md_console "MD: rescued upper/etc before drop"
+	fi
+	umount "$test" 2>/dev/null
+	rmdir "$test" 2>/dev/null
+	ubirmvol /dev/ubi0 -N cfg_backup 2>/dev/null
+	ubirmvol /dev/ubi0 -n "${vol_node#ubi0_}" 2>/dev/null || return 1
+	md_console "MD: rebuild rootfs_data -m full (cfg_backup volume removed)"
+	ubimkvol /dev/ubi0 -N rootfs_data -m || return 1
+	vol_node=$(volume_node 0 rootfs_data)
+	[ -n "$vol_node" ] || return 1
+	md_mkfs_volume "$vol_node" || return 1
+	md_fetch_bak /dev/.md-cfgbak.tgz && src=/dev/.md-cfgbak.tgz
+	[ -n "$src" ] || { [ -s "$tgz" ] && src="$tgz"; }
+	md_mount_restore_layout "$vol_node" "$src"
+}
+
+md_create_ubi_volume() {
+        local vol_node name_path vn vname
+
+        [ -d /sys/class/ubi/ubi0 ] || return 0
+        [ -e /dev/ubi0 ] || return 0
+
+        if ! ubinfo /dev/ubi0 --name=rootfs_data >/dev/null 2>&1; then
+                # 清掉原厂遗留卷 (java/LXC 存储卷等, 占满分区) 腾出整个分区
+                for name_path in /sys/class/ubi/ubi0_*/name; do
+                        [ -f "$name_path" ] || continue
+                        vname=$(cat "$name_path")
+                        vn=$(basename "$(dirname "$name_path")")
+                        md_console "MD: remove legacy volume '$vname'"
+                        ubirmvol /dev/ubi0 -n "${vn#ubi0_}" || return 1
+                done
+                md_create_dual_volumes || return 1
+                vol_node=$(volume_node 0 rootfs_data)
+                [ -n "$vol_node" ] || return 1
+                md_mkfs_volume "$vol_node" || return 1
+                md_mount_restore_layout "$vol_node" ""
+                return 0
+        fi
+
+        vol_node=$(volume_node 0 rootfs_data)
+        [ -n "$vol_node" ] || return 1
+        [ -e "/dev/$vol_node" ] || \
+                mknod "/dev/$vol_node" c $(sed 's/:/ /g' /sys/class/ubi/$vol_node/dev 2>/dev/null) 2>/dev/null || mknod "/dev/$vol_node" c $(ubinfo "/dev/$vol_node" 2>/dev/null | sed -n 's/.*major\/minor:[[:space:]]*\([0-9]*\):\([0-9]*\).*/\1 \2/p')
+
+	# 已格式化? 挂载测试 (/dev 是 preinit 自己挂的 tmpfs, 此时必可写;
+	# 处理上一轮"建了卷但 mkfs 没跑"的裸卷)
+	mkdir -p /dev/.mdubitest
+	if mount -t ubifs "/dev/$vol_node" /dev/.mdubitest 2>/dev/null; then
+		# ★ z56 ③：挂载成功≠可用。UBIFS 损坏后会**只读重挂**，此时文件级擦除会静默失败
+		#   （用户报过"只读+删不掉"，只能手动冲刷 dataubi 解决）。这里实测写一下：
+		#   能写 → 初判健康；不能写(只读) → 卷级重格（冲刷 dataubi）。
+		# ★625：touch 过≠索引完好。UBIFS 挂载惰性，坏索引节点按需读才炸
+		#   （真机 11-08 LEB 53:37640 案例）——加 find 全索引遍历 + 二次写。
+		local healthy=0 need_restore=0
+		if touch /dev/.mdubitest/.xg040_wrtest 2>/dev/null; then
+			rm -f /dev/.mdubitest/.xg040_wrtest
+			if find /dev/.mdubitest -xdev >/dev/null 2>&1 && \
+			   touch /dev/.mdubitest/.xg040_wrtest2 2>/dev/null; then
+				rm -f /dev/.mdubitest/.xg040_wrtest2
+				healthy=1
+			else
+				md_console "MD: rootfs_data deep-check FAILED (corrupt index) -> reformat"
+			fi
+		else
+			md_console "MD: rootfs_data (/dev/$vol_node) mounted READ-ONLY (corrupt) -> reformat"
+		fi
+		if [ "$healthy" = "1" ]; then
+			# 残局兜底：卷空(上次重格未回灌就断电)而 cfg_backup 有备份 -> 回灌
+			[ -d /dev/.mdubitest/upper/etc ] || need_restore=1
+			md_init_overlay_layout /dev/.mdubitest
+			umount /dev/.mdubitest
+			rmdir /dev/.mdubitest 2>/dev/null
+			if [ "$need_restore" = "1" ] && md_fetch_bak /dev/.md-cfgbak.tgz; then
+				mkdir -p /dev/.mdubitest
+				if mount -t ubifs "/dev/$vol_node" /dev/.mdubitest 2>/dev/null; then
+					md_restore_etc /dev/.md-cfgbak.tgz /dev/.mdubitest && \
+						md_console "MD: config restored from cfg_backup"
+					md_init_overlay_layout /dev/.mdubitest
+					umount /dev/.mdubitest
+				fi
+				rmdir /dev/.mdubitest 2>/dev/null
+			fi
+			# ★625c 厂商表机: cfg_backup 卷属旧版残留 -> 转存 mtd config 后删卷, rootfs_data -m 全占
+			if md_is_vendor_table; then
+				if ubinfo /dev/ubi0 --name=cfg_backup >/dev/null 2>&1; then
+					md_console "MD: vendor table: cfg_backup volume leftover -> migrate"
+					mkdir -p /dev/.mdubitest
+					if mount -t ubifs "/dev/$vol_node" /dev/.mdubitest 2>/dev/null; then
+						md_vendor_drop_cfgbak "$vol_node"
+					else
+						rmdir /dev/.mdubitest 2>/dev/null
+						ubirmvol /dev/ubi0 -N cfg_backup 2>/dev/null
+						ubirmvol /dev/ubi0 -n "${vol_node#ubi0_}" 2>/dev/null
+						if ubimkvol /dev/ubi0 -N rootfs_data -m; then
+							vol_node=$(volume_node 0 rootfs_data)
+							[ -n "$vol_node" ] && md_reformat_data "$vol_node" ""
+						fi
+					fi
+				else
+					md_console "MD: rootfs_data (/dev/$vol_node) ready for overlay"
+				fi
+				return 0
+			fi
+			# ★625 旧机迁移（仅 mtdnl 机）: 无 cfg_backup 卷(-m 全占旧布局) -> 无损重建
+			if ubinfo /dev/ubi0 --name=cfg_backup >/dev/null 2>&1; then
+				md_console "MD: rootfs_data (/dev/$vol_node) ready for overlay"
+			else
+				mkdir -p /dev/.mdubitest
+				if mount -t ubifs "/dev/$vol_node" /dev/.mdubitest 2>/dev/null; then
+					md_migrate_reserve "$vol_node"
+				else
+					rmdir /dev/.mdubitest 2>/dev/null
+				fi
+			fi
+			return 0
+		fi
+	# 坏卷：先抢救 upper/etc，再卷级重格（冲刷 dataubi）+ 回灌
+	md_tar_etc /dev/.mdubitest/upper /dev/.md-rescue.tgz && \
+		md_console "MD: rescued upper/etc from corrupt volume"
+	umount /dev/.mdubitest 2>/dev/null
+	rmdir /dev/.mdubitest 2>/dev/null
+	# 清掉非 rootfs_data/cfg_backup 的遗留卷（腾空间；cfg_backup 保留作回灌源）
+	for name_path in /sys/class/ubi/ubi0_*/name; do
+		[ -f "$name_path" ] || continue
+		vname=$(cat "$name_path")
+		vn=$(basename "$(dirname "$name_path")")
+		[ "$vname" = "rootfs_data" ] && continue
+		[ "$vname" = "cfg_backup" ] && continue
+		md_console "MD: remove legacy volume '$vname'"
+		ubirmvol /dev/ubi0 -n "${vn#ubi0_}" || return 1
+	done
+	# ★加固 (2026-11-14): 直接在现有 rootfs_data 卷上 mkfs -y 卷级重格，
+	#   不删卷、不调 md_create_dual_volumes（其 cfg_backup 已存在会失败回滚到 -m 全占的脏路径）；
+	#   cfg_backup 完全不动 -> 回灌源始终有效。mkfs 失败才兜底删卷重建 -m。
+	vol_node=$(volume_node 0 rootfs_data)
+	[ -n "$vol_node" ] || return 1
+	# 【加固2 2026-11-17】旧布局机(无 cfg_backup 卷)坏卷后补建双卷:
+	#   上面"不删卷"主路径保住了回灌源, 但无 cfg_backup 的旧布局机
+	#   (根fs_data -m 全占) 走完坏卷流程仍然没有 cfg_backup 卷 =>
+	#   mtdnl 线 UBI 配置备份无处可写 (相对 R1 经 md_create_dual_volumes 补建是退化)。
+	#   条件: 非厂商表机(厂商备份在 mtd config 自留块, 本就不需要 cfg_backup 卷)
+	#         且 cfg_backup 卷不存在。
+	#   顺序要点: 必须先删卷重建再回灌 /dev/.md-rescue.tgz(坏卷唯一救回源),
+	#             先回灌后删卷会把救回源一起删掉。
+	if ! md_is_vendor_table && ! ubinfo /dev/ubi0 --name=cfg_backup >/dev/null 2>&1; then
+		md_console "MD: legacy layout without cfg_backup -> rebuild dual volumes, then restore"
+		ubirmvol /dev/ubi0 -n "${vol_node#ubi0_}" 2>/dev/null
+		md_create_dual_volumes || return 1
+		vol_node=$(volume_node 0 rootfs_data)
+		[ -n "$vol_node" ] || return 1
+		md_reformat_data "$vol_node" /dev/.md-rescue.tgz
+		return 0
+	fi
+	if ! md_reformat_data "$vol_node" /dev/.md-rescue.tgz; then
+		md_console "MD: mkfs -y on existing volume failed -> drop & rebuild rootfs_data -m"
+		ubirmvol /dev/ubi0 -n "${vol_node#ubi0_}" 2>/dev/null
+		ubimkvol /dev/ubi0 -N rootfs_data -m || return 1
+		vol_node=$(volume_node 0 rootfs_data)
+		[ -n "$vol_node" ] || return 1
+		md_reformat_data "$vol_node" /dev/.md-rescue.tgz
+	fi
+	return 0
+	fi
+
+        # mount 失败: 裸卷/损坏 -> 重格 + 回灌
+        md_console "MD: rootfs_data mount test failed -> reformat"
+        md_reformat_data "$vol_node" ""
+}
+
+boot_hook_add preinit_main md_create_ubi_volume

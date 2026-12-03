@@ -1,0 +1,143 @@
+#!/bin/sh
+#
+# xg040-link-guard — 光缆/LOS 自动恢复守护 (procd 托管)
+#
+# 范式照抄 etc/init.d/xpon-epon-status (procd_open_instance + respawn):
+#   不用 nohup 后台拉 (会话结束进程会被清理), procd 托管不受会话影响且崩溃自动 respawn。
+# 用途: 光缆拔出后插回, 自动把光层、pon 口、业务口逐级拉起来恢复。
+#
+# ★2026-11-17: START 与 rc.d 软链序号统一为 96 (排在 S96vlanif-restore 之后启动)。
+#
+# ★2026-11-21 重构 (GMF 7583 / XEPON 真机拔纤插回不恢复):
+#   旧判据只读 /sys/class/net/{pon,veip0}/carrier —— 这块板 PON 口 carrier 普遍读不到,
+#   _car() 恒返回空 -> 一直当"未知"不动手。真机 /tmp/xg040_link_guard.log 只有 started
+#   一行, 拔纤插回零动作, 守护等于没装。
+#   新判据 _link() 多源, 按可信度取, 只在能明确判定时才动手:
+#     (a) carrier 明确读到 1 -> up (物理载波, 最强);
+#     (b) 内核周期性打印的 BOSA DDM "LOS = 0/1" 位 -> up/down (真机每几秒打一次,
+#         拔纤=1 无光, 不滞留, 比厂商事件可靠 —— 见真机日志);
+#     (c) /proc/tc3162/los_status (0=有光 / 1=无光) -> up/down 兜底;
+#     (d) carrier 全为 0 -> down; 以上都拿不到 -> 空(未知), 保守不动手。
+#   ★L0 光层重建 (本次关键修复):
+#     真机现象 = 插纤后 epon_oam 在 LINK_LOS/LINK_DOWN 反复抖, BOSA DDM 始终
+#     LOS=1 / TxPwr=-40dBm / Ibias=0, mpcp counter 全 0 —— 光模块激光根本没点亮。
+#     此时 up 口 / uplink_up / auth_reregister 全在 PON 协议层, 够不到光层;
+#     全链重启也无效 (真机 chain_restart 后依旧 LOS=1)。
+#     故三级恢复之前先做 L0: 卸 bosa_en7572 + en7572, 重跑整条 boot_bosa.sh
+#     (→ insmod en7572 + load bosa_en7572 + 重建 /dev/bosa + 重放逐台校准),
+#     把激光重新点亮。L0 不碰 cfgmgr/协议链, 不会引发全链重启风暴, 代价小,
+#     故**持续 LOS 期间每 RELIGHT_EVERY 轮重试一次** —— 覆盖"纤已插回但光层没起来"
+#     这种真机场景 (一次 L0 不足以 recovered)。
+#     L1/L2/L3 (会动协议链/杀链) 仍只做一轮, 防抖动风暴。
+#   ★不复活 phy loss/ready (ctl 实测: 必 fail 且会把光模块 TxPwr 打死)。
+# 禁项: 不用 timeout/base64/curl/nohup/setsid (铁律 104)。
+#
+LOG=/tmp/xg040_link_guard.log
+INTERVAL=15
+THRESH=3          # 连续 3 次 (约 45s) 明确 DOWN 才判 LOS
+RELIGHT_EVERY=4   # 持续 LOS 期间, 每 4 轮 (约 60s) 重试一次 L0 光层重建
+
+log() { echo "$(date '+%F %T') $*" >> "$LOG" 2>/dev/null; }
+
+# 取链路态: 输出 up | down | 空(未知)
+_link() {
+	# (a) carrier: 任一明确 1 -> up; 记下是否有明确 0
+	_c1=0; _c0=0
+	for _c in /sys/class/net/pon/carrier /sys/class/net/veip0/carrier \
+	          /sys/class/net/pon_[0-9]*_[0-9]_[0-9]/carrier; do
+		[ -r "$_c" ] || continue
+		_v=$(cat "$_c" 2>/dev/null | tr -d '\r\n\t ')
+		case "$_v" in
+			1) echo up; return 0 ;;
+			0) _c0=1 ;;
+		esac
+	done
+	# (b) 内核周期打印的 BOSA DDM LOS 位 (真机最新一行): 0=有光, 1=无光
+	_d=$(dmesg 2>/dev/null | sed -n 's/.*LOS = \([01]\).*/\1/p' | tail -1)
+	case "$_d" in
+		0) echo up; return 0 ;;
+		1) echo down; return 0 ;;
+	esac
+	# (c) 内核 LOS 节点兜底
+	_l=$(cat /proc/tc3162/los_status 2>/dev/null | tr -d '\r\n\t ')
+	case "$_l" in
+		0) echo up; return 0 ;;
+		1) echo down; return 0 ;;
+	esac
+	# (d) carrier 全为 0 -> down
+	[ "$_c0" = "1" ] && { echo down; return 0; }
+	echo ""   # 未知, 不动手 (多源都读不到明确 DOWN -> 不误触发杀链)
+}
+
+# L0: 光层重建 —— 卸光模块驱动后重跑冷启动整条光层链, 重新点亮激光。
+#   不碰 cfgmgr/协议链。任一步失败只记日志, 继续后续 L1/L2/L3 尝试。
+_relight() {
+	log "L0: relight BOSA optical layer (rmmod bosa_en7572/en7572 -> boot_bosa.sh)"
+	grep -q '^bosa_en7572 ' /proc/modules 2>/dev/null && rmmod bosa_en7572 2>/dev/null
+	grep -q '^en7572 ' /proc/modules 2>/dev/null && rmmod en7572 2>/dev/null
+	sleep 2
+	# boot_bosa.sh 内部: bosa_check(存在即保留, 不再被 mtd 回滚) -> insmod en7572
+	#   -> bosa_load.sh (load bosa_en7572 + 重建 /dev/bosa) —— 与冷启动同一条链。
+	if [ -x /usr/script/boot_bosa.sh ]; then
+		_bid=$(/sbin/ritool dump 2>/dev/null | grep BoardID | awk -F ':' '{print $2}' | tr -d ' \t\r\n')
+		/usr/script/boot_bosa.sh "$_bid" >>"$LOG" 2>&1
+		log "L0: boot_bosa.sh done; en7572/bosa_en7572 loaded=$(grep -cE '^(en7572|bosa_en7572) ' /proc/modules 2>/dev/null)"
+	else
+		log "L0: boot_bosa.sh missing, skip optical relight"
+	fi
+	sleep 3
+}
+
+log "xg040-link-guard started (interval=${INTERVAL}s threshold=${THRESH}) [multi-source + L0 relight]"
+
+_n=0
+_los=0
+_rl=0
+while true; do
+	_c=$(_link)
+	if [ "$_c" = "up" ]; then
+		if [ "$_los" = "1" ]; then
+			log "link recovered -> ensure business vlan present"
+			# onlymiss=1: 只补缺失口, 绝不删 (恢复后校验 nas0_X 是否齐全)
+			/usr/bin/xg040-ctl vlanif_restore 10 1 >>"$LOG" 2>&1
+			_los=0; _n=0; _rl=0
+		fi
+	elif [ "$_c" = "down" ]; then
+		_n=$((_n+1))
+		if [ "$_los" = "0" ] && [ "$_n" -ge "$THRESH" ]; then
+			# 首次判 LOS: L0 光层重建 + 一轮 L1/L2/L3
+			_los=1; _n=0; _rl=0
+			log "LOS detected (down x${THRESH}) -> L0: optical relight"
+			_relight
+			sleep 10
+			if [ "$(_link)" != "up" ]; then
+				log "L0 not enough -> L1: up pon/veip0"
+				ip link set pon up 2>/dev/null
+				ip link set veip0 up 2>/dev/null
+				sleep 30
+				if [ "$(_link)" != "up" ]; then
+					log "L1 failed -> L2: xg040-ctl uplink_up"
+					/usr/bin/xg040-ctl uplink_up >>"$LOG" 2>&1
+					sleep 30
+					if [ "$(_link)" != "up" ]; then
+						log "L2 failed -> L3: xg040-ctl auth_reregister chain"
+						/usr/bin/xg040-ctl auth_reregister chain >>"$LOG" 2>&1
+					fi
+				fi
+			fi
+		elif [ "$_los" = "1" ]; then
+			# 持续 LOS (纤已插回但光层没起来): 周期性重试 L0, 不动协议链
+			_rl=$((_rl+1))
+			if [ "$_rl" -ge "$RELIGHT_EVERY" ]; then
+				_rl=0
+				log "LOS persists -> L0 relight retry"
+				_relight
+			fi
+		fi
+	else
+		# 链路未知(多源都读不到明确 DOWN) -> 不动手, 只清计数, 避免误判触发杀链
+		[ "$_n" -gt 0 ] && log "link unknown (no decisive source) -> hold, no action"
+		_n=0
+	fi
+	sleep "$INTERVAL"
+done

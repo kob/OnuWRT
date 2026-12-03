@@ -1,0 +1,59 @@
+#!/bin/sh /etc/rc.common
+#
+# xg040-logcap — /tmp 厂商日志容量守卫 (2026-09-27, z46)
+#
+# 起因（2026-09-27 真机实测）：appmgr 持续报错 ⇒ /tmp/appmgr.log 无上限增长
+#   （一夜 400+MB）⇒ /tmp（tmpfs=RAM）写满 ⇒ 网页升级上传时 cgi-io 写临时文件
+#   报 "28, No space left on device / I/O failure while writing temporary file"。
+#   （错误刷屏的历史诱因：z44~z46 的 loid-gate 门控在 LOID 空时每 10s 杀
+#     epon_oam/omciMgr，appmgr 反复拉起反复被杀 ⇒ 错误行持续落盘。z47 已将该
+#     门控整体删除——LOID 空即出厂自然态，什么都不做；本守卫保留作为通用防线。）
+#
+# 行为：START=97 开机起一个轻量循环（60s 一轮）：
+#   对 /tmp/*.log 逐个检查 —— 真实占内存(du 块数) > 64MiB 或 apparent size > 32MiB
+#   ⇒ 截断保留尾部 4MiB（原地 cat 覆写，写者 fd 不失效），logger 记一条。
+#   ★ 用 du 判「真占内存」：若写者是非追加模式 fd，截断后继续写会在旧偏移留下
+#     稀疏洞（apparent size 巨大但不占 RAM）——洞无害，du 不会再涨，不会误报。
+#
+# 命令：/etc/init.d/xg040-logcap start|stop
+#       sh /usr/bin/xg040-ctl logcap_status   (ctl 侧入口)
+
+START=97
+
+DU_LIMIT_KB=65536      # 真实占内存上限 64MiB
+SIZE_LIMIT=33554432    # apparent size 上限 32MiB
+KEEP=4194304           # 截断后保留尾部 4MiB
+
+start() {
+	# ★ fd 继承修复(2026-10-07): 下面的后台常驻子进程会继承 rc.common 的 procd
+	#   锁 fd (1000) ⇒ 一直持锁 ⇒ 本服务 status/stop 永久阻塞(同 mcastfix 的病)。
+	#   `1000<&-` 关闭该 fd 继承, 不影响任何业务逻辑。
+	[ -f /tmp/xg040_logcap.pid ] && kill -0 "$(cat /tmp/xg040_logcap.pid 2>/dev/null)" 2>/dev/null && return 0
+	(
+		exec 1000<&-
+		echo $$ > /tmp/xg040_logcap.pid
+		logger -t xg040-logcap "容量守卫已启动 (du>${DU_LIMIT_KB}KB 或 size>${SIZE_LIMIT}B ⇒ 截断保留 ${KEEP}B)"
+		while :; do
+			sleep 60
+			for f in /tmp/*.log; do
+				[ -f "$f" ] || continue
+				case "$f" in *.cap) continue ;; esac
+				_du=$(du -k "$f" 2>/dev/null | awk '{print $1+0}')
+				_sz=$(wc -c < "$f" 2>/dev/null | awk '{print $1+0}')
+				if [ "${_du:-0}" -gt "$DU_LIMIT_KB" ] || [ "${_sz:-0}" -gt "$SIZE_LIMIT" ]; then
+					tail -c "$KEEP" "$f" > "$f.cap" 2>/dev/null
+					cat "$f.cap" > "$f"
+					rm -f "$f.cap"
+					sync
+					logger -t xg040-logcap "$f 超限 (du=${_du}KB size=${_sz}B) ⇒ 已截断保留尾部 ${KEEP}B"
+				fi
+			done
+		done
+	) >/dev/null 2>&1 &
+}
+
+stop() {
+	[ -f /tmp/xg040_logcap.pid ] && kill "$(cat /tmp/xg040_logcap.pid 2>/dev/null)" 2>/dev/null
+	rm -f /tmp/xg040_logcap.pid
+	logger -t xg040-logcap "容量守卫已停止"
+}

@@ -1,0 +1,74 @@
+#!/bin/sh /etc/rc.common
+#
+# xg040-tr069 — TR069 (CWMP) 客户端 /sbin/tr，procd 托管
+#
+# 替代原厂 tr069c.sh（该文件已从 usr/etc/scripts 删除，2026-09-17）：
+#   原厂用手搓的 `kill -9 $(ps | grep "/sbin/tr" | awk '{print $1}')` 做 stop/restart，
+#   进程死了不会自拉。这里改用 procd respawn，崩溃自动重启。
+#
+# 运营商包装器（等价于原厂 MNT 逻辑）：
+#   原厂 tr069c.sh:24-30 读 ritool get Custom，若等于 CT 且 /sbin/mnt 存在，
+#   则以 `/sbin/mnt /sbin/tr ...` 方式启动（电信的沙箱包装器）。
+#   实测：真机 Custom=CM、/sbin/mnt 不存在 → 该分支不生效，直接跑 /sbin/tr。
+#   保留该分支以适配 CT 定制版（XG140 系列部分省份）。
+#
+# /sbin/tr 已在交付集里（788328 B，md5 922141b5da304ff2b0a49ee528f414d0，glibc 2.32）。
+#   仍需保留下面的 -x 守卫：MD 机型若后续按需裁掉 tr，脚本只记一条日志后退出，
+#   **不刷屏、不 respawn 空转**，也不阻塞后续 init。
+#   同时 /sbin/mnt（18392 B）也在，Custom=CT 的定制版分支可用。
+
+START=95
+STOP=05
+USE_PROCD=1
+
+VLIB=/opt/vendor/lib:/usr/vendor/lib:/rom/usr/vendor/lib:/lib:/usr/lib:/lib64
+TR_BIN=/sbin/tr
+TR_CONF=/configs/tr069_conf/
+
+start_service() {
+	local custom mnt cmd
+
+	# 二进制缺失：记日志退出（不 respawn、不阻塞后续 init）
+	if [ ! -x "$TR_BIN" ]; then
+		logger -t xg040-tr069 "$TR_BIN missing (not in xg040-vendor-blobs), skip"
+		return 0
+	fi
+
+	# 原厂: custom=$(ritool get Custom | grep Custom | awk '{print substr($2,8)}')
+	# 实测 Custom:CM -> "CM"；该提取逻辑正确，沿用。
+	custom=$(env LD_LIBRARY_PATH=$VLIB /sbin/ritool get Custom 2>/dev/null |
+		awk '{print substr($2,8)}')
+
+	mnt=""
+	if [ "$custom" = "CT" ] && [ -x /sbin/mnt ]; then
+		mnt=/sbin/mnt
+	fi
+
+	# 配置目录不存在时 tr 会直接退出。原厂 rcS 调 config_tr069.sh 把
+	# /usr/etc/tr069_conf/ 的出厂模板铺到 /configs/tr069_conf/；tr 二进制里也自带
+	# "cp /usr/etc/tr069_conf/tr.conf %s" 的兜底。这里接过这一步 ——
+	# 逻辑仍在 /usr/script/config_tr069.sh，服务只负责调用。
+	if [ -x /usr/script/config_tr069.sh ]; then
+		/usr/script/config_tr069.sh
+	else
+		[ -d "$TR_CONF" ] || mkdir -p "$TR_CONF"
+	fi
+
+	if [ -n "$mnt" ]; then
+		logger -t xg040-tr069 "starting via CT wrapper /sbin/mnt"
+		procd_open_instance tr069
+		procd_set_param command /sbin/mnt "$TR_BIN" -d "$TR_CONF"
+		procd_set_param respawn 3600 5 5
+		procd_close_instance
+	else
+		logger -t xg040-tr069 "starting $TR_BIN -d $TR_CONF"
+		procd_open_instance tr069
+		procd_set_param command "$TR_BIN" -d "$TR_CONF"
+		procd_set_param respawn 3600 5 5
+		procd_close_instance
+	fi
+}
+
+stop_service() {
+	logger -t xg040-tr069 "stopped"
+}

@@ -1,0 +1,20 @@
+#!/bin/sh
+# ============================================================================
+# XG040 厂商门户劫持链清理 —— 与防火墙引擎无关
+# ============================================================================
+# [z84b 2026-11-06] 从原 /etc/firewall.user 第 1 节独立出来。
+# 厂商 cfgmgr/portal 把 80/443 重定向到 8080 的 thttpd（已禁用），
+# 不清则 LuCI 打不开。XG 自研链与 OpenWrt fw3 两种引擎下都必须清，
+# 所以不放在任何一套规则集里，由 /usr/bin/xg040-nat-apply 无条件先跑。
+# 这些链与 xt_comment.ko 无关。
+# ============================================================================
+for __t in nat filter mangle; do
+	iptables -t $__t -S 2>/dev/null | grep -E -- '-j (REDIRECT_FIRST_HTTP|PREROUTING_HOSTDROP)$' | sed 's/^-A /-D /' | while IFS= read -r __r; do
+		iptables -t $__t $__r 2>/dev/null
+	done
+done
+for __c in REDIRECT_FIRST_HTTP PREROUTING_HOSTDROP urlfilter; do
+	iptables -t nat -F $__c 2>/dev/null && iptables -t nat -X $__c 2>/dev/null
+done
+ip6tables -t nat -D PREROUTING -p tcp --dport 80 -j DNAT --to [fe80::1]:8080 2>/dev/null
+exit 0

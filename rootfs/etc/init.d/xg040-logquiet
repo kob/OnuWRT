@@ -1,0 +1,47 @@
+#!/bin/sh /etc/rc.common
+#
+# xg040-logquiet - GA 20261119r4: mute the vendor kernel debug printk.
+#
+# Why:
+#   hw_nat.ko prints "mc vlan table:" and mtk_xpon_multicast.ko prints
+#   "IGMP snooping set success!" on every multicast programming call.
+#   mcastfix's chip-programming path runs ~40 igmpdbg commands per pass,
+#   so the dmesg ring fills with IGMP chatter and pushes the real boot / PON
+#   diagnostics out of the buffer.  The two modules expose debuglevel proc
+#   nodes: hwnat_debug ("set hwnat debug level:%d") and mtk_mc_debug
+#   ("usage: <debuglevel>").  Writing 0 turns those debug prints off.
+#
+# What it does NOT do:
+#   - no data-plane rule, no module load/unload, no uci change
+#   - dmesg ring still records every level (console_loglevel only gates the
+#     serial console), so `dmesg` stays complete; `hw_nat -d 7` can still
+#     re-enable debugging at runtime for troubleshooting.
+#   - named proc nodes only, no /proc/tc3162 globbing.
+#
+# Ordering: START=99 and the S99xg040-logquiet name sorts AFTER
+#   S99xg040-hwnat (loads hw_nat.ko) and AFTER S99mcastfix (loads
+#   mtk_xpon_multicast.ko), so both nodes already exist.  A bounded 10s wait
+#   covers asynchronous proc creation; missing nodes are simply skipped.
+
+START=99
+
+NODES="/proc/tc3162/hwnat_debug /proc/tc3162/mtk_mc_debug"
+
+start() {
+	local i=0 n
+	while [ "$i" -lt 10 ]; do
+		[ -w /proc/tc3162/hwnat_debug ] && break
+		i=$((i + 1))
+		sleep 1
+	done
+	for n in $NODES; do
+		[ -w "$n" ] || continue
+		echo 0 > "$n" 2>/dev/null
+	done
+	dmesg -n 4 2>/dev/null
+	logger -t xg040-logquiet "kernel log quiet applied (hwnat/mtk_mc debuglevel=0, console=KERN_WARNING)"
+}
+
+stop() {
+	:
+}

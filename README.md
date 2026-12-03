@@ -1,6 +1,6 @@
-# XG040 MF Firmware
+# OnuWRT — XG040 MF Firmware
 
-MF (XG-040G-MD, AN7581) 固件定制脚本与打包工具。
+XG-040G-MD (AN7581, 内核 5.4.55) 固件定制脚本与打包工具。
 
 ## 仓库结构
 
@@ -16,9 +16,11 @@ scripts/                   # 打包脚本
   build-linux-fit-mf.py    # 打 MF kernel FIT 镜像（tf 头 + HDR3 + FIT）
   build-chainloader-fit.py # 打 MF chainloader FIT 镜像
   build-mainimg.py         # 打 mtdnl mainimg（合并 kernel+rootfs）
+  test-v3-dispatch.sh      # platform.sh v3 分件单测
 
 .github/workflows/
-  build.yml                # GitHub Actions（手动 dispatch）
+  build.yml                # GitHub Actions（手动 dispatch，校验 + 构建 rootfs）
+  build-firmware.yml       # GitHub Actions（从 SDK 完整构建固件）
 ```
 
 ## v3 10 分区布局
@@ -52,7 +54,7 @@ mtd9 all_flash     整片
 
 ### 06_ubi_volume
 - 厂商表判据 `nsb_master`（v3 无 → 走 mtdnl 卷内备份路径）
-- 坏卷自愈 + 配置回灌（★625 方案）
+- 坏卷自愈 + 配置回灌
 
 ## 构建
 
@@ -61,14 +63,6 @@ mtd9 all_flash     整片
 ./scripts/build-rootfs.sh /path/to/base-rootfs-dir output.sq
 
 # GitHub Actions
-# Actions → Build MF Firmware → Run workflow
-# 勾选 build_rootfs=true（需配 BASE_ROOTFS_SQ secret）
+# Actions → Build MF Firmware → Run workflow（校验脚本语法/CRLF/关键修复）
+# Actions → Build XG040 Firmware (V2) → Run workflow（从 SDK 完整构建）
 ```
-
-## 交付件（不入库，由 Actions 生成）
-
-| 文件 | 说明 |
-|---|---|
-| `rootfs.sq` | 裸 squashfs，网页刷 rootfs 分区 |
-| `kernel.bin` | tf 头 + HDR3 + FIT，网页刷 kernel 分区 |
-| `chainloader.bin` | U-Boot FIT，串口刷 chainloader 分区 |

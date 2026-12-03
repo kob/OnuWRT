@@ -1,0 +1,87 @@
+#!/bin/sh /etc/rc.common
+# xg040-br3guard —— 厂商动态桥拦截（★524 2026-11-04 重写）
+#
+# 根因订正（★524）：
+#   br3 不是 /configs 本地配置写死的，也不是 netifd / 自建 iptv_bridge 建的。
+#   OMCI 注册后 OLT 下发 bridge 型 WAN（成员 pon_<vid>_<pbit>_0，_0=bridge），
+#   cfgmgr 的 sal_wan_br_create / "brctl addif br%d" 按 BridgeKey 算出 br%d
+#   并把该口挂进去 => br3。真机实测：删掉 /configs 的 WAN DB + webini 再重启，
+#   br3 与 6 个 pon 口原样重建 => 源头在 OLT 下发链，本地配置层清不掉。
+#   佐证：cfgmgr 自建的口名是 pon_%d_%d_1（_1=route），_0 那条来自 OMCI。
+#   固件不能命令 OLT 别下发，所以"让它永不生成"在固件层做不到；
+#   能做的根源修复是：在生成瞬间压住它，让 fe_core 的 WAN 候选枚举里
+#   根本不存在这个桥。
+#
+# 为什么 S18（早于 S19 xg040-vendor-boot / S20 network）：
+#   fe_core.ko 在 sdk_moudles.sh 加载，接口事件会触发它多次重算
+#   default_wan_itf；UP 的杂桥一旦被枚举成 WAN 候选 => FOE 绑不上 => 50M。
+#   本服务必须在厂商栈开始建桥之前就位。
+#
+# 行为：1s 扫描 /sys/class/net/*/bridge（比 ip monitor 在本机 busybox 上可靠），
+#   白名单之外的桥一律 down + delbr + logger。
+#   白名单固定为 br-lan / br0 / br-iptv —— 故意不读 xg040.main.br：
+#   真机保留配置有可能把它写成 br3，读它等于给 br3 开后门。
+#
+# 关闭：uci set xg040.main.br3guard='0'; uci commit xg040
+# 追加白名单：uci set xg040.main.br_whitelist='br-my'; uci commit xg040
+# 查看：logread | grep xg040-br3guard
+#
+START=18
+STOP=10
+
+PIDF=/var/run/xg040-br3guard.pid
+
+bridge_whitelist() {
+	_w="br-lan br0 br-iptv"
+	_w="$_w $(uci -q get xg040.main.br_whitelist 2>/dev/null)"
+	echo "$_w"
+}
+
+is_whitelisted() {
+	_n="$1"
+	for _w in $(bridge_whitelist); do
+		[ "$_n" = "$_w" ] && return 0
+	done
+	return 1
+}
+
+purge_bridges() {
+	for _p in /sys/class/net/*/bridge; do
+		[ -d "$_p" ] || continue
+		_n=${_p%/bridge}; _n=${_n##*/}
+		is_whitelisted "$_n" && continue
+		ip link set "$_n" down 2>/dev/null
+		brctl delbr "$_n" 2>/dev/null
+		if [ ! -d "/sys/class/net/$_n" ]; then
+			logger -t xg040-br3guard "removed rogue bridge $_n (OLT/OMCI bridge-WAN; default_wan_itf guard)"
+		else
+			logger -t xg040-br3guard "WARN bridge $_n still present after delbr"
+		fi
+	done
+}
+
+watch_loop() {
+	while :; do
+		[ "$(uci -q get xg040.main.br3guard 2>/dev/null)" = "0" ] || purge_bridges
+		sleep 1
+	done
+}
+
+start() {
+	if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then
+		return 0
+	fi
+	purge_bridges
+	watch_loop >/dev/null 2>&1 &
+	echo $! > "$PIDF"
+	logger -t xg040-br3guard "watcher started S18 (pid $(cat "$PIDF")) whitelist: $(bridge_whitelist)"
+}
+
+stop() {
+	[ -f "$PIDF" ] || return 0
+	kill "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null
+	rm -f "$PIDF"
+	logger -t xg040-br3guard "watcher stopped"
+}
+
+restart() { stop; start; }

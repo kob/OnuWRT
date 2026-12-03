@@ -1,0 +1,48 @@
+#!/bin/sh
+# ============================================================================
+# xg040-upnp-apply —— 按 xg040-net.upnp.enabled 挂载 / 摘掉 MINIUPNPD 跳转
+# ============================================================================
+# 引擎无关、幂等。设计动机（2026-11-07）：
+#   XG 引擎下 MINIUPNPD 跳转由 /usr/bin/xg040-fwrules 挂（含 -I 1 抢在 XG_FW
+#   DROP 之前）；但切到 fw3 后 xg040-fwrules 被 flush，fw3 自身不认 XG 链，
+#   又不会挂 UPnP 跳转 → fw3 下 UPnP 失效。本脚本作为 fw3 引擎的挂载腿，
+#   由 /etc/config/firewall 的 config include(reload=1) 在每次 fw3 reload 重放，
+#   也由 xg040-nat-apply 的 fw3 分支直接调用，使 setUpnp 的开关对两引擎都生效。
+#
+# 只管「跳转」（PREROUTING / FORWARD / POSTROUTING 三处指向 MINIUPNPD 的链），
+# 链体本身由 miniupnpd daemon 创建与填充；本脚本只 -N 保底、不 -F/-X。
+# ----------------------------------------------------------------------------
+
+CFG=xg040-net
+
+__en=$(uci -q get $CFG.upnp.enabled 2>/dev/null)
+
+# 出口设备：uci 指定优先，否则默认路由探测，回落 pppoe-wan（与 xg040-fwrules /
+# miniupnpd init / 50-xg040-upnp 口径一致）
+__wd=$(uci -q get $CFG.upnp.wan 2>/dev/null)
+if [ -z "$__wd" ]; then
+	__wd=$(ip -4 route show default 2>/dev/null | sed -n 's/.*dev \([^ ]*\).*/\1/p' | head -1)
+	case "$__wd" in ''|zt*) __wd=pppoe-wan ;; esac
+fi
+
+# ---------- 卸载：enabled != 1 时摘掉跳转 ----------
+if [ "$__en" != "1" ]; then
+	iptables -t nat    -C PREROUTING  -i "$__wd" -j MINIUPNPD             2>/dev/null && iptables -t nat    -D PREROUTING  -i "$__wd" -j MINIUPNPD
+	iptables -t filter -C FORWARD    -j MINIUPNPD                         2>/dev/null && iptables -t filter -D FORWARD    -j MINIUPNPD
+	iptables -t nat    -C POSTROUTING -o "$__wd" -j MINIUPNPD-POSTROUTING 2>/dev/null && iptables -t nat    -D POSTROUTING -o "$__wd" -j MINIUPNPD-POSTROUTING
+	exit 0
+fi
+
+# ---------- 挂载 ----------
+# WAN 出口不存在（PPPoE 未拨号）则不下跳转，等 50-xg040-upnp 后续拉起
+[ -d "/sys/class/net/$__wd" ] || exit 0
+
+iptables -t nat    -N MINIUPNPD             2>/dev/null
+iptables -t filter -N MINIUPNPD             2>/dev/null
+iptables -t nat    -N MINIUPNPD-POSTROUTING 2>/dev/null
+
+iptables -t nat -C PREROUTING -i "$__wd" -j MINIUPNPD             2>/dev/null || iptables -t nat -I PREROUTING 1 -i "$__wd" -j MINIUPNPD
+iptables -t filter -C FORWARD -j MINIUPNPD                         2>/dev/null || iptables -t filter -I FORWARD 1 -j MINIUPNPD
+iptables -t nat -C POSTROUTING -o "$__wd" -j MINIUPNPD-POSTROUTING 2>/dev/null || iptables -t nat -A POSTROUTING -o "$__wd" -j MINIUPNPD-POSTROUTING
+
+exit 0
