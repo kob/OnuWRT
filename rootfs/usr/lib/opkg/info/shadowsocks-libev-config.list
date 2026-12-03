@@ -1,0 +1,5 @@
+/etc
+/etc/config
+/etc/config/shadowsocks-libev
+/etc/init.d
+/etc/init.d/shadowsocks-libev

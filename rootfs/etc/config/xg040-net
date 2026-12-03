@@ -1,0 +1,63 @@
+# XG040 网络安全配置 —— 唯一真源
+#
+# 消费方：/usr/bin/xg040-fwrules（由 /usr/bin/xg040-nat-apply 拉起）
+#         /usr/bin/xg040-portctl（LAN 口开关）
+#         /usr/libexec/rpcd/luci.xg040net（LuCI 后端，只读写本文件）
+#
+# ⚠ 本文件是**出厂默认**，不得写入局点专属值（业务 VLAN / 宽带账号 / 局点 IP）。
+
+# ---- 防火墙总开关 ----
+# 1 = 有状态过滤：filter 表挂 XG_IN / XG_FW，链尾 DROP
+# 0 = 不做过滤：filter 表清空、链不挂载（转发最快，与 v120 同形态）
+# 注：无论开关如何，nat MASQUERADE + mangle TCPMSS 始终生效 —— 关掉它们会直接断网。
+# ⚠ section 名必须是 'fw' 而不是 'settings'：uci 同一 package 内 section 名不能重复，
+#   和下面的 upnp 段撞名会互相覆盖。
+# ---- 防火墙引擎 ----
+# xg  = XG 自研链（默认）：规则在 /usr/bin/xg040-fwrules
+# fw3 = OpenWrt 原生 firewall3：规则由 /etc/config/firewall 生成，
+#       原生「网络 → 防火墙」页生效；切换在本页「常规设置」操作。
+# ⚠ 两套引擎不会同时生成规则：engine!=fw3 时 /etc/init.d/firewall 被门控跳过。
+config fw 'fw'
+	option enabled '1'
+	option engine 'xg'
+
+# ---- UPnP（miniupnpd）----
+# enabled=0 时 init 不拉起，XG 链里也不挂 MINIUPNPD
+config upnp 'settings'
+	option enabled '0'
+	option port '5000'
+	option download '1024'
+	option upload '512'
+	option secure '1'
+	option lan 'br-lan'
+	# wan 留空 = 按默认路由自动探测（PPPoE 拨上后为 pppoe-wan）
+	option wan ''
+
+# ---- LAN 物理口开关 ----
+# device 与 xg040-ctl 的 lan1..lan4 口径一致：lan1=eth0(2.5G HSGMII)、
+# lan2/3/4=eth1/2/3(GSW Port2/3/4)。
+# ⚠ 关掉一个口只 down 该 netdev，不删桥成员 —— 恢复时 up 即可，无需重配 br-lan。
+config port 'lan1'
+	option device 'eth0'
+	option enabled '1'
+
+config port 'lan2'
+	option device 'eth1'
+	option enabled '1'
+
+config port 'lan3'
+	option device 'eth2'
+	option enabled '1'
+
+config port 'lan4'
+	option device 'eth3'
+	option enabled '1'
+
+# ---- 端口映射（DNAT）----
+# 出厂不预置任何条目。新增由 LuCI 写 config portmap 'xxx' 段：
+#	option name     'NAS'
+#	option proto    'tcp' | 'udp' | 'tcp udp'
+#	option ext_port '8080'
+#	option int_ip   '192.168.1.100'
+#	option int_port '80'
+#	option enabled  '1'

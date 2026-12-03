@@ -1,0 +1,82 @@
+{
+  "luci-app-xg040": {
+    "description": "Grant access to XG040 PON vendor-chain management",
+    "read": {
+      "ubus": {
+        "luci.xg040": [
+          "getStatus",
+          "getAuth",
+          "getIdent",
+          "getWan",
+          "getWanifList",
+          "getLogs",
+          "getOmci",
+          "getOam",
+          "getVoice",
+          "getBosa",
+          "getRi",
+          "vlanList",
+          "uplinkStatus",
+          "portStatus",
+          "getIptv",
+          "getIptvCfg",
+          "getIptvBridge",
+          "getPonMode",
+          "getAuthLog",
+          "iptvDiag",
+          "getPonplan",
+          "getPreconfig",
+          "getSecurity"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "luci.xg040": [
+          "runCommand",
+          "setAuth",
+          "authReregister",
+          "setIdent",
+          "wanifAdd",
+          "wanifSet",
+          "wanifDel",
+          "wanifApply",
+          "vlanifRestore",
+          "cfgbakBackup",
+          "vlanHot",
+          "vlanHotRouted",
+          "vlanDel",
+          "iptvAdd",
+          "iptvSet",
+          "iptvDel",
+          "iptvSync",
+          "iptvBridge",
+          "setIptvCfg",
+          "iptvCfgApply",
+          "setVoice",
+          "voiceApply",
+          "bosaUpload",
+          "bosaApply",
+          "bosaGen",
+          "riUpload",
+          "riApply",
+          "setPonMode",
+          "mcastRestart",
+          "chainRestart",
+          "chainStart",
+          "chainStop",
+          "fixShell",
+          "precfgLoad",
+          "precfgRemove",
+          "setNoomci",
+          "setPassword",
+          "setPonplan"
+        ]
+      },
+      "file": {
+        "/tmp/bosa.bin": [ "write" ],
+        "/tmp/ri.bin": [ "write" ]
+      }
+    }
+  }
+}

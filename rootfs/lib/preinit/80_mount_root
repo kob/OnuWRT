@@ -1,0 +1,103 @@
+# Copyright (C) 2006 OpenWrt.org
+# Copyright (C) 2010 Vertical Communications
+# XG-040G-MD: mount_root 之外加 overlay pivot 兜底
+#
+# ★ 2026-09-21 补回：09-18 整合时用了 ImmortalWrt 原版 80_mount_root（809B，无兜底）。
+#   eponok 参照固件这里有 md_pivot_overlay：当 fork 的 fstools mount_root 没能完成
+#   pivot 时（全新机器 rootfs_data 卷刚建、或卷内布局被清理过），手动挂 ubifs +
+#   overlayfs + pivot_root，保证 /overlay 一定生效。
+#   mount_root 已经 pivot 成功的情况（/ 已是 overlay）直接跳过，不动原有行为。
+
+md_pivot_overlay() {
+	# 根已是 overlay (fork 的 mount_overlay 成功, 或 ramoverlay) 则不动
+	grep -q ' / overlay ' /proc/mounts 2>/dev/null && return 0
+
+	[ -d /sys/class/ubi/ubi0 ] || return 0
+
+	# 定位 rootfs_data 卷节点（未必是 vol 0）
+	vol_node=""
+	for _np in /sys/class/ubi/ubi0_*/name; do
+		[ -f "$_np" ] || continue
+		[ "$(cat "$_np")" = "rootfs_data" ] || continue
+		vol_node=$(basename "$(dirname "$_np")")
+		break
+	done
+	[ -n "$vol_node" ] || { echo "MD-overlay: ubi0 上无 rootfs_data 卷"; return 1; }
+
+	echo "MD-overlay: mount_root 未完成 pivot, 手动切换"
+	# fork 失败路径可能把卷留在 /tmp/ubifs_cfg, 先清掉
+	umount /tmp/ubifs_cfg 2>/dev/null
+	umount /tmp/overlay 2>/dev/null
+	mkdir -p /tmp/overlay /tmp/root
+
+	[ -e "/dev/$vol_node" ] || \
+		mknod "/dev/$vol_node" c $(sed 's/:/ /g' /sys/class/ubi/$vol_node/dev)
+
+	if ! mount -t ubifs "ubi0:rootfs_data" /tmp/overlay 2>/dev/null; then
+		if ! mount -t ubifs "/dev/$vol_node" /tmp/overlay 2>/dev/null; then
+			echo "MD-overlay: ubifs 挂载失败, 保持只读 root"
+			return 1
+		fi
+	fi
+	# 布局兜底 (fork 走过 PENDING 路径可能清过 upper/work)
+	mkdir -p /tmp/overlay/upper /tmp/overlay/work
+
+	if ! mount -t overlay overlay \
+		-o lowerdir=/,upperdir=/tmp/overlay/upper,workdir=/tmp/overlay/work \
+		/tmp/root; then
+		echo "MD-overlay: overlayfs 挂载失败, 保持只读 root"
+		umount /tmp/overlay 2>/dev/null
+		return 1
+	fi
+
+	mkdir -p /tmp/root/rom
+	if ! pivot_root /tmp/root /tmp/root/rom; then
+		echo "MD-overlay: pivot_root 失败, 保持只读 root"
+		return 1
+	fi
+
+	# 旧根搬移: 先 /proc (后续 mount 命令要读 /proc/mounts),
+	# 再 /sys /dev, 最后 overlay 卷与 /tmp tmpfs
+	mount -o move /rom/proc /proc 2>/dev/null
+	mount -o move /rom/sys /sys 2>/dev/null
+	mount -o move /rom/dev /dev 2>/dev/null
+	mkdir -p /overlay
+	mount -o move /rom/tmp/overlay /overlay 2>/dev/null
+	mount -o move /rom/tmp /tmp 2>/dev/null
+	cd /
+	echo "MD-overlay: pivot 完成, 持久 overlay 生效"
+	return 0
+}
+
+missing_lines() {
+	local file1 file2 line
+	file1="$1"
+	file2="$2"
+	oIFS="$IFS"
+	IFS=":"
+	while read line; do
+		set -- $line
+		grep -q "^$1:" "$file2" || echo "$*"
+	done < "$file1"
+	IFS="$oIFS"
+}
+
+do_mount_root() {
+	mount_root
+	md_pivot_overlay
+	boot_run_hook preinit_mount_root
+	[ -f /sysupgrade.tgz ] && {
+		echo "- config restore -"
+		cp /etc/passwd /etc/group /etc/shadow /tmp
+		cd /
+		tar xzf /sysupgrade.tgz
+		missing_lines /tmp/passwd /etc/passwd >> /etc/passwd
+		missing_lines /tmp/group /etc/group >> /etc/group
+		missing_lines /tmp/shadow /etc/shadow >> /etc/shadow
+		rm /tmp/passwd /tmp/group /tmp/shadow
+		# Prevent configuration corruption on a power loss
+		sync
+	}
+}
+
+[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root

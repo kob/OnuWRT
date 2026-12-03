@@ -1,0 +1,24 @@
+#!/bin/sh
+# 99-xg040-ntpsync —— WAN 拨上后重启 sysntpd，让 NTP 真正校时
+#
+# 为什么需要它：busybox ntpd 只在启动那一刻解析 -p 域名；S98 起 ntpd 时
+#   PPPoE 多半还没拨上、DNS 不通，NTP 域名全解析失败 -> 拿不到 peer，
+#   WAN 通了之后没有任何联动去踢它，时钟就一直停在 epoch/旧时间。
+#   本钩子在 WAN ifup 后重启 sysntpd，DNS 一通即校准（★626）。
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ -x /etc/init.d/sysntpd ] || exit 0
+
+# 只认 WAN 侧：uci 逻辑口 wan（PPPoE 也挂在它下面）；双保险再认设备名 pppoe-wan
+[ "$INTERFACE" = "wan" ] || [ "$DEVICE" = "pppoe-wan" ] || exit 0
+
+# debounce：60 秒内已踢过就不再踢（hotplug 会连发多个事件）
+__stamp=/tmp/xg040-ntpsync.stamp
+__now=$(date +%s)
+__last=$(cat "$__stamp" 2>/dev/null)
+case $__last in ''|*[!0-9]*) __last=0 ;; esac
+[ $((__now - __last)) -lt 60 ] && exit 0
+echo "$__now" > "$__stamp"
+
+/etc/init.d/sysntpd restart
+logger -t xg040-ntpsync "WAN up, sysntpd restarted for NTP resync"

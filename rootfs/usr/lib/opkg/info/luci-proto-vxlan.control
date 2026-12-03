@@ -1,0 +1,11 @@
+Package: luci-proto-vxlan
+Version: git-21.148.49484-14511e5
+Depends: libc, vxlan
+Source: feeds/luci/protocols/luci-proto-vxlan
+SourceName: luci-proto-vxlan
+Section: luci
+SourceDateEpoch: 1622209484
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 1102
+Description:  Support for Virtual eXtensible Local Area Network (VXLAN, RFC7348)

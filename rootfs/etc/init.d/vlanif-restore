@@ -1,0 +1,49 @@
+#!/bin/sh /etc/rc.common
+# vlanif persistence patch: xg040-ctl vlanif_restore is implemented but nothing calls it at boot
+# NOTE1: never set USE_PROCD=0 -- rc.common tests [ -n "$USE_PROCD" ], "0" is NON-empty => procd overrides start()
+# NOTE2: nohup does NOT exist on this box -- use setsid when available
+START=96
+STOP=10
+start() {
+	logger -t vlanif-restore "start entered"
+	# [2026-09-27 z51b] ★ /configs/pon_mode_target 残留归一化（量产防呆）：
+	#   覆盖目标若与 cmdline 实际家族不一致，只可能是历史残留（正常切换流程
+	#   ponmode_set 会同步写 flash，重启后 cmdline 必然跟随目标）⇒ 清除回 auto。
+	#   不一致状态下页面(auth.js z51)也会红框提示；此处从机制上根治，避免
+	#   TTL 分段刷不擦 data 的设备把残留目标误当实际模式。
+	_tgt=$(cat /configs/pon_mode_target 2>/dev/null | tr -d ' \t\r\n')
+	case "$_tgt" in
+		xgpon|xepon)
+			_ot=$(cat /proc/cmdline 2>/dev/null | tr ' ' '\n' | grep '^onu_type=' | cut -d= -f2 | tr -d '\r\n\t ')
+			_ot=${_ot#0x}; _ot=${_ot#0X}
+			case "$_ot" in
+				6*)                _fam=xgpon ;;
+				2*|3*|4*|5*|c*|C*) _fam=xepon ;;
+				*)                 _fam= ;;
+			esac
+			if [ -n "$_fam" ] && [ "$_fam" != "$_tgt" ]; then
+				rm -f /configs/pon_mode_target
+				logger -t vlanif-restore "z51b: pon_mode_target=$_tgt 与 cmdline 实际($_fam/$_ot) 不一致 ⇒ 判定为残留，已清除覆盖（回 auto）"
+			fi
+			;;
+		*)
+			# 非法/空值顺带清理（老版本可能写入过垃圾值）
+			[ -f /configs/pon_mode_target ] && rm -f /configs/pon_mode_target
+			;;
+	esac
+	# ★2026-11-17 参数扩展: vlanif_restore <wait_sec> <onlymiss> <retry_wait_sec>
+	#   240 = 等 veip0 就绪的最长秒数（沿用旧值）
+	#   0   = not onlymiss（本轮允许删重建；改口只在判"不健康"时才删）
+	#   120 = 本轮有延后项(veip0 未就绪)时, 睡 120s 再跑第二轮补建
+	#     ⇒ 修 P1: 旧版"开机一律删重建"在 PON 未就绪时会把能用的口删掉又建不回来,
+	#        且只跑一次无重试 ⇒ 本次开机直接没这个业务口。
+	if command -v setsid >/dev/null 2>&1; then
+		setsid /usr/bin/xg040-ctl vlanif_restore 240 0 120 >/tmp/vlanif_restore.log 2>&1 &
+	else
+		/usr/bin/xg040-ctl vlanif_restore 240 0 120 >/tmp/vlanif_restore.log 2>&1 &
+	fi
+	logger -t vlanif-restore "spawned pid=$!"
+	return 0
+}
+stop() { return 0; }
+restart() { stop; start; }

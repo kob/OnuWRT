@@ -1,0 +1,6 @@
+Package: iptables-zz-legacy
+Version: 1.8.7-2
+Depends: iptables
+Architecture: aarch64_cortex-a53
+Installed-Size: 0
+Description:  iptables legacy CLI compatibility (virtual package, provided by iptables)

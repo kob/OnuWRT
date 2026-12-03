@@ -1,0 +1,10 @@
+Package: iptables-mod-extra
+Version: 1.8.7-2
+Depends: libc, iptables
+Source: base/network/utils/iptables
+Section: net
+Priority: optional
+Maintainer: local
+Architecture: aarch64_cortex-a53
+Installed-Size: 34
+Description:  Other extra iptables extensions (addrtype, owner, pkttype, quota)

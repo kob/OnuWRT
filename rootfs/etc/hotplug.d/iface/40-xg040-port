@@ -1,0 +1,15 @@
+#!/bin/sh
+# xg040-port —— br-lan ifup 后重新应用 LAN 口开关
+#
+# 为什么需要：netifd 起桥 / 重新 ifup 时会把成员口全部 link up，
+#   把用户在 LuCI 里关掉的口悄悄打开。这里在 iface 事件后重放一次配置。
+#   只认 br-lan（以及 uci 里配置的 lan device），避免无关 iface 事件空跑。
+
+[ "$ACTION" = "ifup" -o "$ACTION" = "ifupdate" ] || exit 0
+[ -x /usr/bin/xg040-portctl ] || exit 0
+
+__lan=br-lan
+[ -d "/sys/class/net/$__lan" ] || __lan=$(uci -q get network.lan.device 2>/dev/null)
+[ "$INTERFACE" = "lan" ] || [ "$DEVICE" = "$__lan" ] || exit 0
+
+/usr/bin/xg040-portctl apply

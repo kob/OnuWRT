@@ -1,0 +1,11 @@
+Package: iptables-mod-socket
+Version: 1.8.7-2
+Depends: libc, iptables, kmod-ipt-tproxy
+Source: package/network/utils/iptables
+License: GPL-2.0
+Section: net
+Architecture: aarch64_cortex-a53
+Installed-Size: 2100
+Description: iptables socket match.
+ On OpenWrt 21.02 this match ships inside iptables-mod-tproxy
+ (libxt_socket.so); this entry exists so dependency checks pass.

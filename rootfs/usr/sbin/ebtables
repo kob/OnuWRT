@@ -1,0 +1,8 @@
+#!/bin/sh
+# ebtables —— vendor glibc 隔离版（2026-10-25 从 TF 原版 /bin/ebtables 移植）
+# 真二进制 /opt/vendor/bin/ebtables.glibc：DT_NEEDED = libebtc.so + 28 个 libebt_*.so + libc.so.6，
+# 无 RPATH，故必须显式给 --library-path 指向 /opt/vendor/lib（已含全套 TF 原版 libebt*，md5 逐一对齐）。
+# libebtc.so 用 /var/lib/ebtables/ 存 counters，故先确保目录存在（/var 是 tmpfs）。
+[ -d /var/lib/ebtables ] || mkdir -p /var/lib/ebtables 2>/dev/null
+exec /opt/vendor/lib/ld-2.32.so --library-path /opt/vendor/lib:/lib:/usr/lib \
+     /opt/vendor/bin/ebtables.glibc "$@"

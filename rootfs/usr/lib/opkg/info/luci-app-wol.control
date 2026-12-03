@@ -1,0 +1,11 @@
+Package: luci-app-wol
+Version: git-21.163.62608-7d7df07
+Depends: libc, etherwake
+Source: feeds/luci/applications/luci-app-wol
+SourceName: luci-app-wol
+Section: luci
+SourceDateEpoch: 1677470609
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 1935
+Description:  LuCI Support for Wake-on-LAN

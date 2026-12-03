@@ -1,0 +1,5 @@
+/usr
+/usr/lib
+/usr/lib/iptables
+/usr/lib/iptables/libxt_TPROXY.so
+/usr/lib/iptables/libxt_socket.so

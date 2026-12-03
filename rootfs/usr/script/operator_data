@@ -1,0 +1,147 @@
+#Such file is in brcm directory, so only available for brcm6838 chipset, and From R3.0 release
+#            key                                    |              result
+# operator_id      part_number     voip_build_type     onu_type    voip_omci      omci_cfg
+# default          3FE55423        sip                 sfu         yes            440-voip-sip.cfg
+# default          3FE55423        megaco              sfu         yes            440-voip-megaco.cfg
+# default          3FE55421        sip                 sfu         yes            440-voip-sip.cfg
+# default          3FE55421        megaco              sfu         yes            440-voip-megaco.cfg
+# default          3FE54942        sip                 sfu         yes            240-no-voip.cfg
+# default          3FE54942        megaco              sfu         yes            240-no-voip.cfg
+# default          3FE54945        sip                 sfu         yes            240-no-voip.cfg
+# default          3FE54945        megaco              sfu         yes            240-no-voip.cfg
+# default          3FE68470        sip                 sfu         yes            821-voip-sip.cfg
+# default          3FE68470        megaco              sfu         yes            821-no-voip.cfg
+# default          3FE68471        sip                 sfu         yes            821-voip-sip.cfg
+# default          3FE68471        megaco              sfu         yes            821-no-voip.cfg
+# default          3FE68737        sip                 sfu         yes            881-no-voip.cfg
+# default          3FE55691        sip                 sfu         yes            240-voip-sip.cfg
+# default          3FE55691        megaco              sfu         yes            240-voip-megaco.cfg
+# default          3FE55923        sip                 sfu         yes            120-voip-sip.cfg
+# default          3FE55923        megaco              sfu         yes            120-voip-megaco.cfg
+# default          3FE55919        sip                 sfu         yes            120-no-voip.cfg
+# default          3FE55919        megaco              sfu         yes            120-no-voip.cfg
+# default          3FE55920        sip                 sfu         yes            010-no-voip.cfg
+# default          3FE55922        sip                 sfu         yes            240-voip-sip.cfg
+# default          3FE55922        megaco              sfu         yes            240-voip-megaco.cfg
+# default          3FE55692        sip                 sfu         yes            240-voip-sip.cfg
+# default          3FE55692        megaco              sfu         yes            240-voip-megaco.cfg
+# default          3FE55852        sip                 sfu         yes            240-voip-sip.cfg
+# default          3FE55852        megaco              sfu         yes            240-voip-megaco.cfg
+# default          3FE56389        sip                 sfu         yes            010-no-voip.cfg
+
+# operator_id      Mnemonic     voip_build_type     onu_type    voip_omci      omci_cfg
+# R3.0: G-440G-A,G-240G-B,G-240G-C
+# default          G-440G        sip                 sfu         yes            440-voip-sip.cfg
+# default          G-440G        megaco              sfu         yes            440-voip-megaco.cfg
+# default          G-240G        sip                 sfu         yes            240-voip-sip.cfg
+# default          G-240G        megaco              sfu         yes            240-voip-megaco.cfg
+# R3.1: G-821MA
+# default          G-821M        sip                 sfu         yes            821-voip-sip_moca.cfg
+# default          G-821M        megaco              sfu         yes            821-voip-megaco_moca.cfg
+# R3.1: G-211MA
+# default          G-211M        sip                 sfu         yes            211-voip-sip_moca.cfg
+# default          G-211M        megaco              sfu         yes            211-voip-megaco_moca.cfg
+# R3.2: G-881G-A,G-881G-B,G-821G-B
+# default          G-881G        sip                 sfu         yes            881-voip-sip.cfg
+# default          G-881G        megaco              sfu         yes            881-voip-megaco.cfg
+# default          G-821G        sip                 sfu         yes            821-voip-sip.cfg
+# default          G-821G        megaco              sfu         yes            821-voip-megaco.cfg
+# default          3FE55925      sip                 sfu         yes            240-no-voip.cfg
+# default          3FE55925      megaco              sfu         yes            240-no-voip.cfg
+# PTXX             3FE55925      sip                 sfu         yes            240-voip-sip.cfg
+# PTXX             3FE55925      megaco              sfu         yes            240-voip-megaco.cfg
+# default          3FE45044      sip                 hgu         yes            120-sip-voip.cfg
+# default          3FE45044      megaco              hgu         yes            120-megaco-voip.cfg
+# default          3FE45252      sip                 hgu         yes            120-sip-voip.cfg
+# default          3FE45252      megaco              hgu         yes            120-megaco-voip.cfg
+
+available_op_id="HGXX AXTE ENTB IUSA PTXX"
+operator_id="default"
+Mnemonic="Invalid"
+part_number=$(/sbin/ritool get OperatorID |grep OperatorID |awk '{print substr($2,12)}')
+onu_type="sfu"
+#voip comes from env(by startup.sh)
+voip_build_type=$voip
+voip_omci="yes"
+omci_cfg="ALUONTCapability.cfg"
+
+get_voip_build_type()
+{
+  if [ -f /sbin/cvp_cvp.tar.lzma -o -f /sbin/cvp_sip -o -f /usr/alcatel/bin/toolkit_ppc_exe ]; then
+    voip_build_type="sip"
+  else
+    voip_build_type="megaco"
+  fi
+  echo "voip_build_type is $voip_build_type."
+}
+
+get_operator_id()
+{
+  op_id=$(/sbin/ritool get OperatorID |grep OperatorID |awk '{print substr($2,12)}')
+  tmp_op_id=`echo $available_op_id |grep $op_id`
+  if [ -z $tmp_op_id ]; then
+    operator_id="default"
+  else
+    operator_id="$op_id"
+  fi
+
+  echo "operator_id is $operator_id."
+}
+
+get_Mnemonic()
+{
+  Mnemonic=$(/sbin/ritool get Mnemonic |grep Mnemonic |awk '{print substr($2,8,6)}')
+  echo "Mnemonic is $Mnemonic."
+
+}
+
+get_part_number()
+{
+  part_number=$(/sbin/ritool get PartNumber |grep PartNumber |awk '{print substr($2,12,8)}')
+  echo "part_number is $part_number."
+}
+
+get_omci_cfg()
+{
+  omci_cfg=`cat /usr/script/operator_data |grep "^#" |grep "$operator_id" |grep "$Mnemonic" |grep "$voip_build_type" |awk '{print $7}' |sort -u`
+  if [ -z $omci_cfg ]; then  
+    omci_cfg=`cat /usr/script/operator_data |grep "^#" |grep "$operator_id" |grep "$part_number" |grep "$voip_build_type" |awk '{print $7}' |sort -u`
+    if [ -z $omci_cfg ]; then      
+      omci_cfg="ALUONTCapability.cfg"
+    fi
+  fi
+  echo "###############omci_cfg is::$omci_cfg################"
+}
+
+create_omci_cfg_dir_in_config_fs()
+{
+  if [ -d "/configs/omci" ]; then
+    echo "/configs/omci exists already."
+  else
+    mkdir /configs/omci
+  fi
+}
+
+copy_files()
+{
+  echo "Copy /etc/omci/$omci_cfg to /configs/omci..."
+  cp -f /etc/omci/$omci_cfg /configs/omci/ALUONTCapability.cfg
+  cp -f /etc/omci/ALUOmciLib.cfg /configs/omci/ALUOmciLib.cfg
+}
+
+copy_omci_cfg_files()
+{
+  get_voip_build_type
+
+  get_operator_id
+
+  get_part_number
+
+  get_Mnemonic
+
+  get_omci_cfg
+
+  create_omci_cfg_dir_in_config_fs
+
+  copy_files
+}

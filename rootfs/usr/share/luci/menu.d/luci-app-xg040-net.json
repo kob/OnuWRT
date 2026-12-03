@@ -1,0 +1,61 @@
+{
+	"admin/xg040/firewall": {
+		"title": "防火墙设置",
+		"order": 20,
+		"action": {
+			"type": "alias",
+			"path": "admin/xg040/firewall/general"
+		},
+		"depends": {
+			"acl": [ "luci-app-xg040-net" ]
+		}
+	},
+
+	"admin/xg040/firewall/general": {
+		"title": "常规设置",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "xg040/net/general"
+		},
+		"depends": {
+			"acl": [ "luci-app-xg040-net" ]
+		}
+	},
+
+	"admin/xg040/firewall/portmap": {
+		"title": "端口映射",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "xg040/net/portmap"
+		},
+		"depends": {
+			"acl": [ "luci-app-xg040-net" ]
+		}
+	},
+
+	"admin/xg040/firewall/ports": {
+		"title": "端口开关",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "xg040/net/ports"
+		},
+		"depends": {
+			"acl": [ "luci-app-xg040-net" ]
+		}
+	},
+
+	"admin/services/xg040-upnp": {
+		"title": "UPnP",
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "xg040/net/upnp"
+		},
+		"depends": {
+			"acl": [ "luci-app-xg040-net" ]
+		}
+	}
+}

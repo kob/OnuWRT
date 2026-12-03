@@ -1,0 +1,2476 @@
+<?xml version="1.0"?>
+<KeyParameter.>
+	<GENERIC_XA. n="GENERIC_XA,GENERIC_MA,GENERIC_SA,GENERIC_NA,GENERIC_TA,GENERIC_DA">
+		<ShortReset. n="ShortReset,WebResetDefault,MobileAppReset">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<BootFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<!--Device authentication status-->
+			<UserInfo_Times dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Times"/>
+			<UserInfo_Limit dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Limit"/>
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<!--remote link parameters-->
+			<Ping dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_Ping."/>
+			<!--NTP-->
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--WLAN-->
+			<!-- tianyi3.0  2.4G-2~8 & 5G-2~8 -->
+			<WLAN act="SaveWlanExceptDefault"/>
+			<!--Others need kept is in directory /configs/spc/* -->
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear led timer-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/spc/dbus_led_rule" />
+			<!--clear sleep timer-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/spc/sleeptimer.conf" />
+			<!--for auto pon-->
+			<AutoPon dburi="InternetGatewayDevice.X_ASB_COM_PON_MODE."/>
+
+			<FtpInfo01 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable"/>
+			<FtpInfo02 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpLanAccessEnable"/>
+			<FtpInfo03 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpWanAccessEnable"/>
+			<FtpInfo04 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpService"/>
+			<FtpInfo05 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPort"/>
+			<FtpInfo06 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable0"/>
+			<FtpInfo07 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName"/>
+			<FtpInfo08 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword"/>
+			<FtpInfo09 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable1"/>
+			<FtpInfo10 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName1"/>
+			<FtpInfo11 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword1"/>
+			<FtpInfo12 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable2"/>
+			<FtpInfo13 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName2"/>
+			<FtpInfo14 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword2"/>
+			<FtpInfo15 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable3"/>
+			<FtpInfo16 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName3"/>
+			<FtpInfo17 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword3"/>
+			<FtpInfo18 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable4"/>
+			<FtpInfo19 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName4"/>
+			<FtpInfo20 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword4"/>
+			<FtpInfo21 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable5"/>
+			<FtpInfo22 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName5"/>
+			<FtpInfo23 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword5"/>
+		</ShortReset.>
+		<LongReset.>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+		<RemoteReset.>
+			<!--RMS INFO-->
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<TR069WAN act="AddTr069Wan" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<ledSwitch dburi="InternetGatewayDevice.DeviceInfo.X_CMCC_LedControl.Switch"/>
+			<!--WLAN-->
+			<WifiTimer dburi="InternetGatewayDevice.X_ASB_COM_MobileMgt.WifiTimer."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--ITMS speed test URL-->
+			<HttpDownload_TestURL dburi="InternetGatewayDevice.X_CU_Function.HttpSpeedTest.TestURL"/>
+			<HttpDownload_URL dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_SpeedTestFF.URL"/>
+			<downloadurl dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_HttpDownloadTest.URL"/>
+			<!--VOIP-->
+			<RMS_HeartbeatCycle dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP.X_CT-COM_HeartbeatCycle"/>
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</RemoteReset.>
+		<WebResetFactory. n="WebResetFactory,RemoteResetFactory">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+		<SDNAppReset. n="SDNAppReset">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+		</SDNAppReset.>
+		<WebResetFactoryReservedAuthAccount. n="WebResetFactoryReservedAuthAccount">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactoryReservedAuthAccount.>
+	</GENERIC_XA.>
+	<GENERIC_XB. n="GENERIC_XB,GENERIC_MB,GENERIC_SB,GENERIC_NB,GENERIC_TB">
+		<ShortReset. n="ShortReset,WebResetDefault,MobileAppReset">
+			<!--BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/-->
+			<!--RMS INFO-->
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<!--Device authentication status-->
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VoiceServerType dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_ServerType"/>
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--VLANBIND-->
+			<Mode dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d.X_CT-COM_Mode"/>
+			<VLAN dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d.X_CT-COM_VLAN"/>
+			<Mode dburi="InternetGatewayDevice.LANDevice.%d.WLANConfiguration.%d.X_CT-COM_Mode"/>
+			<VLAN dburi="InternetGatewayDevice.LANDevice.%d.WLANConfiguration.%d.X_CT-COM_VLAN"/>
+			<!--WLAN-->
+			<WLAN2_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.X_CT-COM_APModuleEnable"/>
+			<WLAN2_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID"/>
+			<WLAN2_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable"/>
+			<WLAN2_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType"/>
+			<WLAN2_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes"/>
+			<WLAN2_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WPAEncryptionModes"/>
+			<WLAN2_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKeyIndex"/>
+			<WLAN2_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.1.WEPKey"/>
+			<WLAN2_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.2.WEPKey"/>
+			<WLAN2_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.3.WEPKey"/>
+			<WLAN2_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.4.WEPKey"/>
+			<WLAN2_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.PreSharedKey.1.PreSharedKey"/>
+			<WLAN3_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.X_CT-COM_APModuleEnable"/>
+			<WLAN3_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID"/>
+			<WLAN3_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable"/>
+			<WLAN3_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BeaconType"/>
+			<WLAN3_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BasicEncryptionModes"/>
+			<WLAN3_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WPAEncryptionModes"/>
+			<WLAN3_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKeyIndex"/>
+			<WLAN3_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.1.WEPKey"/>
+			<WLAN3_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.2.WEPKey"/>
+			<WLAN3_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.3.WEPKey"/>
+			<WLAN3_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.4.WEPKey"/>
+			<WLAN3_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.PreSharedKey"/>
+			<WLAN4_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.X_CT-COM_APModuleEnable"/>
+			<WLAN4_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID"/>
+			<WLAN4_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable"/>
+			<WLAN4_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType"/>
+			<WLAN4_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BasicEncryptionModes"/>
+			<WLAN4_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes"/>
+			<WLAN4_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKeyIndex"/>
+			<WLAN4_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.1.WEPKey"/>
+			<WLAN4_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.2.WEPKey"/>
+			<WLAN4_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.3.WEPKey"/>
+			<WLAN4_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.4.WEPKey"/>
+			<WLAN4_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<X_CU_Function_ServiceMgt f="true" dburi="InternetGatewayDevice.X_CU_Function.ServiceMgt."/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.cuc.ufw1 /com/cuc/ufw1 com.cuc.ufw1.framework.Restore" />
+		</ShortReset.>
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.cuc.ufw1 /com/cuc/ufw1 com.cuc.ufw1.framework.Restore" />
+		</LongReset.>
+		<RemoteReset.>
+			<!--RMS INFO-->
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--WAN-->
+			<TR069WAN act="AddTr069Wan" />
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<X_CU_Function_ServiceMgt  f="true" dburi="InternetGatewayDevice.X_CU_Function.ServiceMgt."/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.cuc.ufw1 /com/cuc/ufw1 com.cuc.ufw1.framework.Restore" />
+		</RemoteReset.>
+		<WebResetFactory. n="WebResetFactory,RemoteResetFactory">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.cuc.ufw1 /com/cuc/ufw1 com.cuc.ufw1.framework.Restore" />
+		</WebResetFactory.>
+	</GENERIC_XB.>
+	<GENERIC_XC. n="GENERIC_XC,GENERIC_MC,GENERIC_SC,GENERIC_NC,GENERIC_TC">
+		<ShortReset. n="ShortReset,WebResetDefault,MobileAppReset">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<BootFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<CmscDpirxEnable dburi="InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.CMSC.dpirx.Enable"/>
+			<!--WLAN-->
+			<WLAN2_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.X_CT-COM_APModuleEnable"/>
+			<WLAN2_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID"/>
+			<WLAN2_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable"/>
+			<WLAN2_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType"/>
+			<WLAN2_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes"/>
+			<WLAN2_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WPAEncryptionModes"/>
+			<WLAN2_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKeyIndex"/>
+			<WLAN2_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.1.WEPKey"/>
+			<WLAN2_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.2.WEPKey"/>
+			<WLAN2_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.3.WEPKey"/>
+			<WLAN2_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.4.WEPKey"/>
+			<WLAN2_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.PreSharedKey.1.PreSharedKey"/>
+			<WLAN3_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.X_CT-COM_APModuleEnable"/>
+			<WLAN3_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID"/>
+			<WLAN3_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable"/>
+			<WLAN3_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BeaconType"/>
+			<WLAN3_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BasicEncryptionModes"/>
+			<WLAN3_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WPAEncryptionModes"/>
+			<WLAN3_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKeyIndex"/>
+			<WLAN3_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.1.WEPKey"/>
+			<WLAN3_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.2.WEPKey"/>
+			<WLAN3_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.3.WEPKey"/>
+			<WLAN3_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.4.WEPKey"/>
+			<WLAN3_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.PreSharedKey"/>
+			<WLAN4_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.X_CT-COM_APModuleEnable"/>
+			<WLAN4_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID"/>
+			<WLAN4_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable"/>
+			<WLAN4_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType"/>
+			<WLAN4_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BasicEncryptionModes"/>
+			<WLAN4_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes"/>
+			<WLAN4_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKeyIndex"/>
+			<WLAN4_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.1.WEPKey"/>
+			<WLAN4_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.2.WEPKey"/>
+			<WLAN4_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.3.WEPKey"/>
+			<WLAN4_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.4.WEPKey"/>
+			<WLAN4_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey"/>
+			<WLAN6_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.X_CT-COM_APModuleEnable"/>
+			<WLAN6_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.SSID"/>
+			<WLAN6_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.Enable"/>
+			<WLAN6_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BeaconType"/>
+			<WLAN6_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BasicEncryptionModes"/>
+			<WLAN6_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WPAEncryptionModes"/>
+			<WLAN6_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKeyIndex"/>
+			<WLAN6_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.1.WEPKey"/>
+			<WLAN6_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.2.WEPKey"/>
+			<WLAN6_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.3.WEPKey"/>
+			<WLAN6_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.4.WEPKey"/>
+			<WLAN6_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.PreSharedKey.1.PreSharedKey"/>
+			<WLAN7_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.X_CT-COM_APModuleEnable"/>
+			<WLAN7_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.SSID"/>
+			<WLAN7_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.Enable"/>
+			<WLAN7_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BeaconType"/>
+			<WLAN7_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BasicEncryptionModes"/>
+			<WLAN7_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WPAEncryptionModes"/>
+			<WLAN7_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKeyIndex"/>
+			<WLAN7_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.1.WEPKey"/>
+			<WLAN7_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.2.WEPKey"/>
+			<WLAN7_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.3.WEPKey"/>
+			<WLAN7_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.4.WEPKey"/>
+			<WLAN7_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.PreSharedKey.1.PreSharedKey"/>
+			<WLAN8_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.X_CT-COM_APModuleEnable"/>
+			<WLAN8_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.SSID"/>
+			<WLAN8_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.Enable"/>
+			<WLAN8_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BeaconType"/>
+			<WLAN8_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BasicEncryptionModes"/>
+			<WLAN8_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WPAEncryptionModes"/>
+			<WLAN8_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKeyIndex"/>
+			<WLAN8_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.1.WEPKey"/>
+			<WLAN8_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.2.WEPKey"/>
+			<WLAN8_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.3.WEPKey"/>
+			<WLAN8_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.4.WEPKey"/>
+			<WLAN8_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.PreSharedKey.1.PreSharedKey"/>
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--Authenticate status-->
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<WLANShare dburi="InternetGatewayDevice.LANDevice.1.X_CMCC_WLANShare.1."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<JSON  f="true" dburi="InternetGatewayDevice.ManagementServer.X_CMCC_JSON"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</ShortReset.>
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</LongReset.>
+		<RemoteReset.>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<JSON  f="true" dburi="InternetGatewayDevice.ManagementServer.X_CMCC_JSON"/>
+			<CmscDpirxEnable dburi="InternetGatewayDevice.WANDevice.1.X_CT-COM_GponInterfaceConfig.CMSC.dpirx.Enable"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</RemoteReset.>
+		<RemoteResetFactory.>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</RemoteResetFactory.>
+		<WebResetFactory. >
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</WebResetFactory.>
+	</GENERIC_XC.>
+	<GENERIC_XG. n="GENERIC_XG,GENERIC_MG,GENERIC_SG,GENERIC_NG,GENERIC_TG">
+		<ShortReset. n="ShortReset,WebResetDefault,MobileAppReset">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<BootFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<!--WLAN-->
+			<WLAN2_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.X_CT-COM_APModuleEnable"/>
+			<WLAN2_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID"/>
+			<WLAN2_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable"/>
+			<WLAN2_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType"/>
+			<WLAN2_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes"/>
+			<WLAN2_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WPAEncryptionModes"/>
+			<WLAN2_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKeyIndex"/>
+			<WLAN2_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.1.WEPKey"/>
+			<WLAN2_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.2.WEPKey"/>
+			<WLAN2_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.3.WEPKey"/>
+			<WLAN2_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.4.WEPKey"/>
+			<WLAN2_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.PreSharedKey.1.PreSharedKey"/>
+			<WLAN3_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.X_CT-COM_APModuleEnable"/>
+			<WLAN3_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID"/>
+			<WLAN3_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable"/>
+			<WLAN3_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BeaconType"/>
+			<WLAN3_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BasicEncryptionModes"/>
+			<WLAN3_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WPAEncryptionModes"/>
+			<WLAN3_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKeyIndex"/>
+			<WLAN3_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.1.WEPKey"/>
+			<WLAN3_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.2.WEPKey"/>
+			<WLAN3_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.3.WEPKey"/>
+			<WLAN3_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.4.WEPKey"/>
+			<WLAN3_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.PreSharedKey"/>
+			<WLAN4_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.X_CT-COM_APModuleEnable"/>
+			<WLAN4_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID"/>
+			<WLAN4_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable"/>
+			<WLAN4_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType"/>
+			<WLAN4_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BasicEncryptionModes"/>
+			<WLAN4_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes"/>
+			<WLAN4_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKeyIndex"/>
+			<WLAN4_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.1.WEPKey"/>
+			<WLAN4_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.2.WEPKey"/>
+			<WLAN4_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.3.WEPKey"/>
+			<WLAN4_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.4.WEPKey"/>
+			<WLAN4_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--Authenticate status-->
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<WLANShare dburi="InternetGatewayDevice.LANDevice.1.X_CMCC_WLANShare.1."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</ShortReset.>
+		<LongReset.>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<WLANShare dburi="InternetGatewayDevice.LANDevice.1.X_CMCC_WLANShare.1."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</LongReset.>
+		<RemoteReset.>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</RemoteReset.>
+		<WebResetFactory.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</WebResetFactory.>
+	</GENERIC_XG.>
+	<GENERIC_EC. n="GENERIC_EC">
+		<ShortReset. n="ShortReset,WebResetDefault,MobileAppReset">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<BootFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<!--WLAN-->
+			<WLAN2_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.X_CT-COM_APModuleEnable"/>
+			<WLAN2_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID"/>
+			<WLAN2_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable"/>
+			<WLAN2_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType"/>
+			<WLAN2_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes"/>
+			<WLAN2_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WPAEncryptionModes"/>
+			<WLAN2_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKeyIndex"/>
+			<WLAN2_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.1.WEPKey"/>
+			<WLAN2_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.2.WEPKey"/>
+			<WLAN2_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.3.WEPKey"/>
+			<WLAN2_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.4.WEPKey"/>
+			<WLAN2_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.PreSharedKey.1.PreSharedKey"/>
+			<WLAN3_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.X_CT-COM_APModuleEnable"/>
+			<WLAN3_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID"/>
+			<WLAN3_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable"/>
+			<WLAN3_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BeaconType"/>
+			<WLAN3_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BasicEncryptionModes"/>
+			<WLAN3_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WPAEncryptionModes"/>
+			<WLAN3_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKeyIndex"/>
+			<WLAN3_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.1.WEPKey"/>
+			<WLAN3_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.2.WEPKey"/>
+			<WLAN3_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.3.WEPKey"/>
+			<WLAN3_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.4.WEPKey"/>
+			<WLAN3_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.PreSharedKey"/>
+			<WLAN4_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.X_CT-COM_APModuleEnable"/>
+			<WLAN4_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID"/>
+			<WLAN4_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable"/>
+			<WLAN4_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType"/>
+			<WLAN4_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BasicEncryptionModes"/>
+			<WLAN4_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes"/>
+			<WLAN4_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKeyIndex"/>
+			<WLAN4_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.1.WEPKey"/>
+			<WLAN4_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.2.WEPKey"/>
+			<WLAN4_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.3.WEPKey"/>
+			<WLAN4_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.4.WEPKey"/>
+			<WLAN4_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey"/>
+			<WLAN6_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.X_CT-COM_APModuleEnable"/>
+			<WLAN6_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.SSID"/>
+			<WLAN6_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.Enable"/>
+			<WLAN6_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BeaconType"/>
+			<WLAN6_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BasicEncryptionModes"/>
+			<WLAN6_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WPAEncryptionModes"/>
+			<WLAN6_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKeyIndex"/>
+			<WLAN6_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.1.WEPKey"/>
+			<WLAN6_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.2.WEPKey"/>
+			<WLAN6_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.3.WEPKey"/>
+			<WLAN6_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.4.WEPKey"/>
+			<WLAN6_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.PreSharedKey.1.PreSharedKey"/>
+			<WLAN7_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.X_CT-COM_APModuleEnable"/>
+			<WLAN7_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.SSID"/>
+			<WLAN7_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.Enable"/>
+			<WLAN7_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BeaconType"/>
+			<WLAN7_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BasicEncryptionModes"/>
+			<WLAN7_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WPAEncryptionModes"/>
+			<WLAN7_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKeyIndex"/>
+			<WLAN7_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.1.WEPKey"/>
+			<WLAN7_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.2.WEPKey"/>
+			<WLAN7_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.3.WEPKey"/>
+			<WLAN7_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.4.WEPKey"/>
+			<WLAN7_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.PreSharedKey.1.PreSharedKey"/>
+			<WLAN8_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.X_CT-COM_APModuleEnable"/>
+			<WLAN8_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.SSID"/>
+			<WLAN8_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.Enable"/>
+			<WLAN8_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BeaconType"/>
+			<WLAN8_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BasicEncryptionModes"/>
+			<WLAN8_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WPAEncryptionModes"/>
+			<WLAN8_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKeyIndex"/>
+			<WLAN8_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.1.WEPKey"/>
+			<WLAN8_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.2.WEPKey"/>
+			<WLAN8_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.3.WEPKey"/>
+			<WLAN8_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.4.WEPKey"/>
+			<WLAN8_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.PreSharedKey.1.PreSharedKey"/>
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--Authenticate status-->
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<WLANShare dburi="InternetGatewayDevice.LANDevice.1.X_CMCC_WLANShare.1."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<JSON  f="true" dburi="InternetGatewayDevice.ManagementServer.X_CMCC_JSON"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</ShortReset.>
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+		</LongReset.>
+		<RemoteReset.>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<JSON  f="true" dburi="InternetGatewayDevice.ManagementServer.X_CMCC_JSON"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+		</RemoteReset.>
+		<RemoteResetFactory.>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+		</RemoteResetFactory.>
+		<WebResetFactory. >
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+		</WebResetFactory.>
+	</GENERIC_EC.>
+	<XXSA. n="XXSA">
+		<RemoteReset.>
+			<!--RMS INFO-->
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<TR069WAN act="AddTr069Wan" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<ledSwitch dburi="InternetGatewayDevice.DeviceInfo.X_CMCC_LedControl.Switch"/>
+			<!--WLAN-->
+			<WifiTimer dburi="InternetGatewayDevice.X_ASB_COM_MobileMgt.WifiTimer."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for smart module gdbus-cpi-deamon lanhost data -->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/spc/gdbus_lanhost.conf" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--ITMS speed test URL-->
+			<HttpDownload_TestURL dburi="InternetGatewayDevice.X_CU_Function.HttpSpeedTest.TestURL"/>
+			<HttpDownload_URL dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_SpeedTestFF.URL"/>
+			<downloadurl dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_HttpDownloadTest.URL"/>
+			<!--VOIP-->
+			<RMS_HeartbeatCycle dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP.X_CT-COM_HeartbeatCycle"/>
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/autoEponMode" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/autoGponMode" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/autoXeponMode" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/autoXgponMode" />
+		</RemoteReset.>
+	</XXSA.>
+	<LNXA. n="LNXA,LNMA,LNSA,LNNA,LNTA">
+		<LongReset.>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</LNXA.>
+	<GDXA. n="GDXA,GDMA,GDSA,GDNA,GDTA">
+		<LongReset. n="LongReset,RemoteReset">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</GDXA.>
+	<XJXA. n="XJXA,XJMA,XJSA,XJNA,XJTA">
+		<LongReset. n="LongReset,WebResetDefault">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</XJXA.>
+	<NXXA. n="NXXA,NXMA,NXSA,NXNA,NXTA">
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</NXXA.>
+	<EBXA. n="EBXA,EBMA,EBSA,EBNA,EBTA">
+		<WebResetDefault.>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--WLAN-->
+			<!-- 2.4G-2~8 & 5G-2~8 -->
+			<WLAN act="SaveWlanExceptDefault"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--for auto pon-->
+			<AutoPon dburi="InternetGatewayDevice.X_ASB_COM_PON_MODE."/>
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+		</WebResetDefault.>
+		<WebResetFactory. n="WebResetFactory,LongReset">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+	</EBXA.>
+	<JSXA. n="JSXA,JSMA,JSSA,JSNA,JSTA">
+		<ShortReset. n="ShortReset,WebResetDefault">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<!--Device authentication status-->
+			<UserInfo_Times dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Times"/>
+			<UserInfo_Limit dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Limit"/>
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<!--remote link parameters-->
+			<Ping dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_Ping."/>
+			<!--for auto pon-->
+			<AutoPon dburi="InternetGatewayDevice.X_ASB_COM_PON_MODE."/>
+			<!--NTP-->
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<BindInformed dburi="InternetGatewayDevice.X_CT-COM_UserInfo.X_ASB_COM_BindInformed"/>
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--WLAN-->
+			<!-- 2.4G-2~8 & 5G-2~8 -->
+			<WLAN act="SaveWlanExceptDefault"/>
+			<!--Others need kept is in directory /configs/spc/* -->
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+		</ShortReset.>
+		<RemoteReset. n="RemoteReset,LongReset">
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--for auto pon-->
+			<AutoPon dburi="InternetGatewayDevice.X_ASB_COM_PON_MODE."/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+		</RemoteReset.>
+	</JSXA.>
+	<AHXA. n="AHXA,AHSA,AHNA,AHTA">
+		<LongReset.>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</AHXA.>
+	<AHMA. n="AHMA">
+		<LongReset. n="RemoteReset,WebResetDefault,MobileAppReset">
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<ClearLOIDProtection act="ClearLOIDProtection"/>
+		</LongReset.>
+	</AHMA.>
+	<CQXA. n="CQXA,CQMA,CQSA" >
+		<LongReset.>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+		<RemoteReset. n="RemoteReset,WebResetDefault">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</RemoteReset.>
+	</CQXA.>
+	<GSXA. n="GSXA,GSMA,GSSA" >
+		<LongReset.>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+		<WebResetFactoryReservedAuthAccount. n="WebResetFactoryReservedAuthAccount">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+		</WebResetFactoryReservedAuthAccount.>
+	</GSXA.>
+	<HBXA. n="HBXA,HBMA,HBSA" >
+		<ShortReset. n="ShortReset,WebResetDefault">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<!--Device authentication status-->
+			<UserInfo_Times dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Times"/>
+			<UserInfo_Limit dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Limit"/>
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<!--remote link parameters-->
+			<Ping dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_Ping."/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--WLAN-->
+			<WLAN2_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.X_CT-COM_APModuleEnable"/>
+			<WLAN2_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID"/>
+			<WLAN2_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable"/>
+			<WLAN2_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType"/>
+			<WLAN2_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes"/>
+			<WLAN2_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WPAEncryptionModes"/>
+			<WLAN2_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKeyIndex"/>
+			<WLAN2_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.1.WEPKey"/>
+			<WLAN2_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.2.WEPKey"/>
+			<WLAN2_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.3.WEPKey"/>
+			<WLAN2_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.4.WEPKey"/>
+			<WLAN2_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.PreSharedKey.1.PreSharedKey"/>
+			<WLAN3_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.X_CT-COM_APModuleEnable"/>
+			<WLAN3_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID"/>
+			<WLAN3_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable"/>
+			<WLAN3_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BeaconType"/>
+			<WLAN3_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BasicEncryptionModes"/>
+			<WLAN3_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WPAEncryptionModes"/>
+			<WLAN3_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKeyIndex"/>
+			<WLAN3_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.1.WEPKey"/>
+			<WLAN3_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.2.WEPKey"/>
+			<WLAN3_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.3.WEPKey"/>
+			<WLAN3_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.4.WEPKey"/>
+			<WLAN3_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.PreSharedKey"/>
+			<WLAN4_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.X_CT-COM_APModuleEnable"/>
+			<WLAN4_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID"/>
+			<WLAN4_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable"/>
+			<WLAN4_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType"/>
+			<WLAN4_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BasicEncryptionModes"/>
+			<WLAN4_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes"/>
+			<WLAN4_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKeyIndex"/>
+			<WLAN4_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.1.WEPKey"/>
+			<WLAN4_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.2.WEPKey"/>
+			<WLAN4_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.3.WEPKey"/>
+			<WLAN4_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.4.WEPKey"/>
+			<WLAN4_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey"/>
+			<!--Others need kept is in directory /configs/spc/* -->
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<!--for auto pon-->
+			<AutoPon dburi="InternetGatewayDevice.X_ASB_COM_PON_MODE."/>
+		</ShortReset.>
+		<LongReset.>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</HBXA.>
+	<XZXA. n="XZXA,XZMA,XZSA" >
+		<RemoteReset.>
+			<!--RMS INFO-->
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<TR069WAN act="AddTr069Wan" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<ledSwitch dburi="InternetGatewayDevice.DeviceInfo.X_CMCC_LedControl.Switch"/>
+			<!--WLAN-->
+			<WifiTimer dburi="InternetGatewayDevice.X_ASB_COM_MobileMgt.WifiTimer."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--ITMS speed test URL-->
+			<HttpDownload_TestURL dburi="InternetGatewayDevice.X_CU_Function.HttpSpeedTest.TestURL"/>
+			<HttpDownload_URL dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_SpeedTestFF.URL"/>
+			<downloadurl dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_HttpDownloadTest.URL"/>
+			<!--VOIP-->
+			<RMS_HeartbeatCycle dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP.X_CT-COM_HeartbeatCycle"/>
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</RemoteReset.>
+		<WebResetFactory. n="WebResetFactory,LongReset">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+	</XZXA.>
+	<YNXA. n="YNXA,YNMA,YNSA" >
+		<WebResetFactory. n="WebResetFactory,RemoteResetFactory">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+		</WebResetFactory.>
+	</YNXA.>
+	<JXXA. n="JXXA,JXMA,JXSA" >
+		<WebResetFactory. n="WebResetFactory,LongReset">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+	</JXXA.>
+	<SXXA. n="SXXA,SXMA,SXSA" >
+		<WebResetFactory. n="WebResetFactory,LongReset">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear RtkAutoPonFlagFiles -->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/rtkEponMode" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/rtkGponMode" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+	</SXXA.>
+	<ENXA. n="ENXA,ENMA,ENSA" >
+		<WebResetFactory. n="WebResetFactory,RemoteReset">
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+		<LongReset. >
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</ENXA.>
+	<SNXA. n="SNXA,SNMA,SNSA" >
+		<LongReset.>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+                     <ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -f /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</SNXA.>
+	<SHSA. n="SHSA,HSSA" >
+		<LongReset. n="LongReset,RemoteReset">
+			<!--RMS INFO-->
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<TR069WAN act="AddTr069Wan" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<ledSwitch dburi="InternetGatewayDevice.DeviceInfo.X_CMCC_LedControl.Switch"/>
+			<!--WLAN-->
+			<WifiTimer dburi="InternetGatewayDevice.X_ASB_COM_MobileMgt.WifiTimer."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--ITMS speed test URL-->
+			<HttpDownload_TestURL dburi="InternetGatewayDevice.X_CU_Function.HttpSpeedTest.TestURL"/>
+			<HttpDownload_URL dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_SpeedTestFF.URL"/>
+			<downloadurl dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_HttpDownloadTest.URL"/>
+			<!--VOIP-->
+			<RMS_HeartbeatCycle dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP.X_CT-COM_HeartbeatCycle"/>
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+		<RemoteReset. n="RemoteReset">
+			<!--RMS INFO-->
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<TR069WAN act="AddTr069Wan" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<ledSwitch dburi="InternetGatewayDevice.DeviceInfo.X_CMCC_LedControl.Switch"/>
+			<!--WLAN-->
+			<WifiTimer dburi="InternetGatewayDevice.X_ASB_COM_MobileMgt.WifiTimer."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--ITMS speed test URL-->
+			<HttpDownload_TestURL dburi="InternetGatewayDevice.X_CU_Function.HttpSpeedTest.TestURL"/>
+			<HttpDownload_URL dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_SpeedTestFF.URL"/>
+			<downloadurl dburi="InternetGatewayDevice.X_CU_Function.X_ASB_COM_HttpDownloadTest.URL"/>
+			<!--VOIP-->
+			<RMS_HeartbeatCycle dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP.X_CT-COM_HeartbeatCycle"/>
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</RemoteReset.>
+	</SHSA.>
+	<GXXA. n="GXXA,GXMA,GXSA" >
+		<WebResetFactory. n="WebResetFactory,LongReset">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+	</GXXA.>
+	<JLXA. n="JLXA,JLMA,JLSA" >
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</JLXA.>
+	<SDXA. n="SDXA,SDMA,SDSA" >
+		<LongReset. n="LongReset,RemoteReset">
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<!--ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</SDXA.>
+	<SCSA. n="SCSA" >
+		<ShortReset. n="ShortReset,WebResetDefault,MobileAppReset">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<BootFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<!--Device authentication status-->
+			<UserInfo_Times dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Times"/>
+			<UserInfo_Limit dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Limit"/>
+			<!--remote link parameters-->
+			<Ping dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_Ping."/>
+			<!--NTP-->
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<!--CT LANBinding-->
+			<LAN_Binding dburi="InternetGatewayDevice.WANDevice.%d.X_ASB_COM_LANBindingConfig.Enable"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<!--SIP-->
+			<VOICE_Protocol dburi="InternetGatewayDevice.Services.VoiceService.1.Capabilities.SignalingProtocols"/>
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--WLAN-->
+			<!-- tianyi3.0  2.4G-2~8 & 5G-2~8 -->
+			<WLAN act="SaveWlanExceptDefault"/>
+			<!--Others need kept is in directory /configs/spc/* -->
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+
+			<FtpInfo01 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable"/>
+			<FtpInfo02 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpLanAccessEnable"/>
+			<FtpInfo03 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpWanAccessEnable"/>
+			<FtpInfo04 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpService"/>
+			<FtpInfo05 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPort"/>
+			<FtpInfo06 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable0"/>
+			<FtpInfo07 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName"/>
+			<FtpInfo08 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword"/>
+			<FtpInfo09 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable1"/>
+			<FtpInfo10 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName1"/>
+			<FtpInfo11 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword1"/>
+			<FtpInfo12 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable2"/>
+			<FtpInfo13 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName2"/>
+			<FtpInfo14 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword2"/>
+			<FtpInfo15 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable3"/>
+			<FtpInfo16 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName3"/>
+			<FtpInfo17 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword3"/>
+			<FtpInfo18 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable4"/>
+			<FtpInfo19 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName4"/>
+			<FtpInfo20 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword4"/>
+			<FtpInfo21 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpEnable5"/>
+			<FtpInfo22 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpUserName5"/>
+			<FtpInfo23 dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_ServiceManage.FtpPassword5"/>
+
+			<!--awifi config-->
+			<awifiEnable dburi="InternetGatewayDevice.X_ASB_COM_SC_CT-COM.InternetService.aiWiFi.Enable"/>
+			<awifiState dburi="InternetGatewayDevice.X_ASB_COM_SC_CT-COM.InternetService.LAN_aiWiFi.State"/>
+			<!--for auto pon-->
+			<AutoPon dburi="InternetGatewayDevice.X_ASB_COM_PON_MODE."/>
+		</ShortReset.>
+		<WebResetFactory. n="WebResetFactory,RemoteReset">
+			<CheckKey dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_CheckKey"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<!--clear for ftp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/proftpd.conf" />
+			<!--clear for samba-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smbpasswd" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/samba/smb.conf" />
+			<!--clear for smart module gdbus-cpi-deamon data -->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc;rm -rf /data/config/*" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!--awifi config-->
+			<awifiEnable dburi="InternetGatewayDevice.X_ASB_COM_SC_CT-COM.InternetService.aiWiFi.Enable"/>
+			<awifiState dburi="InternetGatewayDevice.X_ASB_COM_SC_CT-COM.InternetService.LAN_aiWiFi.State"/>
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</WebResetFactory.>
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for deamon-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/etc/deamon.cfg" />
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!-- clear framework -->
+			<ClearFramework f="true" act="DoSystem" v="dbus-send --system --print-reply --dest=com.ctc.saf1 /com/ctc/saf1 com.ctc.saf1.framework.Restore" />
+			<!-- clear AutoPonFlagFiles -->
+			<RemoveFiles act="RemoveFiles" v="/configs/auto*Mode" />
+		</LongReset.>
+	</SCSA.>
+	<LNXB. n="LNXB,LNMB" >
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<ClearSmartConfigs act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+		</LongReset.>
+		<MobileAppReset.>
+			<!--LOID-->
+			<LOID act="AddLOID"/>
+			<!--WAN-->
+			<TR069WAN act="AddTr069Wan" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+		</MobileAppReset.>
+	</LNXB.>
+	<SXXB. n="SXXB,SXMB,SXSB,SXNB,SXTB">
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<ClearSmartConfigs act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+		</LongReset.>
+	</SXXB.>
+	<SDXB. n="SDXB,SDMB,SDSB,SDNB,SDTB">
+		<LongReset.>
+			<!--LOID-->
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--Layer3-->
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+		</LongReset.>
+		<WebResetFactory. n="WebResetFactory,RemoteResetFactory">
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--Layer3-->
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+		</WebResetFactory.>
+		<RemoteReset.>
+			<!--RMS INFO-->
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<!--WAN-->
+			<TR069WAN act="AddTr069Wan" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+			<X_CU_Function_ServiceMgt  f="true" dburi="InternetGatewayDevice.X_CU_Function.ServiceMgt."/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--Layer3-->
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+		</RemoteReset.>
+	</SDXB.>
+	<ENXB. n="ENXB,ENMB,ENSB,ENNB,ENTB">
+		<LongReset.>
+			<!--LOID-->
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<ClearSmartConfigs act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+		</LongReset.>
+	</ENXB.>
+	<EBXB. n="EBXB,EBMB,EBSB,EBNB,EBTB">
+		<LongReset.>
+			<!--LOID-->
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<ClearSmartConfigs act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+		</LongReset.>
+	</EBXB.>
+	<HLXB. n="HLXB,HLMB,HLSB,HLNB,HLTB">
+		<LongReset.>
+			<!--LOID-->
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--For MobileApp-->
+			<Mgt dburi="InternetGatewayDevice.X_CT-COM_Mgt."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<ClearSmartConfigs act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+		</LongReset.>
+	</HLXB.>
+	<SCXB. n="SCXB,SCMB,SCSB,SCNB,SCTB">
+		<LongReset. n="LongReset">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<ClearSmartConfigs act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+		</LongReset.>
+	</SCXB.>
+	<GZXB. n="GZXB,GZMB,GZSB,GZNB">
+		<LongReset. n="LongReset">
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</LongReset.>
+	</GZXB.>
+	<AHXB. n="AHXB,AHMB,AHSB,AHNB">
+		<RemoteReset. n="RemoteReset,RemoteResetFactory">
+			<!--clear smart data-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</RemoteReset.>
+		<WebResetDefault. n="WebResetDefault,WebResetFactory">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</WebResetDefault.>
+	</AHXB.>
+	<HBXB. n="HBXB,HBMB,HBSB,HBNB">
+		<WebResetFactory. n="WebResetFactory">
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+		</WebResetFactory.>
+		<WebResetDefault. n="WebResetDefault,WebResetFactory">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+		</WebResetDefault.>
+	</HBXB.>
+	<BJSB. n="BJSB">
+		<WebResetDefault. n="ShortReset,LongReset,WebResetDefault">
+			<!--RMS INFO-->
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<MgtURL dburi="InternetGatewayDevice.X_CU_Function.ServiceMgt.MgtURL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<!--WAN-->
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<!--LAN-->
+			<Mode dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d.X_CT-COM_Mode"/>
+			<VLAN dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d.X_CT-COM_VLAN"/>
+			<!--WLAN-->
+			<Mode dburi="InternetGatewayDevice.LANDevice.%d.WLANConfiguration.%d.X_CT-COM_Mode"/>
+			<VLAN dburi="InternetGatewayDevice.LANDevice.%d.WLANConfiguration.%d.X_CT-COM_VLAN"/>
+			<!--VOICE-->
+			<VOICE dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d."/>
+			<!--clear smart data-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+		</WebResetDefault.>
+		<MobileAppReset. n="MobileAppReset">
+			<!--RMS INFO-->
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<MgtURL dburi="InternetGatewayDevice.X_CU_Function.ServiceMgt.MgtURL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<!--WAN-->
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<!--VOICE-->
+			<VOICE dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d."/>
+			<!--WLAN-->
+			<WLAN2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2."/>
+			<WLAN3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3."/>
+			<WLAN4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4."/>
+			<!--clear smart data-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+		</MobileAppReset.>
+		<RemoteResetFactory. n="RemoteResetFactory">
+		   <ClearLOIDProtection act="ClearLOIDProtection" />
+		   <Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+		   	<!--clear smart data-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+		</RemoteResetFactory.>
+	</BJSB.>
+	<JLXC. n="JLXC,JLMC,JLSC,JLNC,JLTC">
+		<RemoteReset.>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+		</RemoteReset.>
+	</JLXC.>
+	<JSXC. n="JSXC,JSMC,JSSC,JSNC,JSTC">
+		<ShortReset. n="ShortReset,WebResetDefault">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<BootFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<RadioSwitchHiPrioFlag_2G dburi="InternetGatewayDevice.X_ASB_COM_WlanMgmt.WlanMgmt2G.RadioSwitchHiPrioFlag"/>
+			<RadioSwitchHiPrioFlag_5G dburi="InternetGatewayDevice.X_ASB_COM_WlanMgmt.WlanMgmt5G.RadioSwitchHiPrioFlag"/>
+			<!--WLAN-->
+			<WLAN1_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.X_CT-COM_APModuleEnable"/>
+			<WLAN1_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.RadioEnabled"/>
+			<WLAN2_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.X_CT-COM_APModuleEnable"/>
+			<WLAN2_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.RadioEnabled"/>
+			<WLAN2_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID"/>
+			<WLAN2_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable"/>
+			<WLAN2_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType"/>
+			<WLAN2_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes"/>
+			<WLAN2_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WPAEncryptionModes"/>
+			<WLAN2_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKeyIndex"/>
+			<WLAN2_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.1.WEPKey"/>
+			<WLAN2_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.2.WEPKey"/>
+			<WLAN2_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.3.WEPKey"/>
+			<WLAN2_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.4.WEPKey"/>
+			<WLAN2_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.PreSharedKey.1.PreSharedKey"/>
+			<WLAN3_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.X_CT-COM_APModuleEnable"/>
+			<WLAN3_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.RadioEnabled"/>
+			<WLAN3_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID"/>
+			<WLAN3_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable"/>
+			<WLAN3_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BeaconType"/>
+			<WLAN3_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BasicEncryptionModes"/>
+			<WLAN3_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WPAEncryptionModes"/>
+			<WLAN3_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKeyIndex"/>
+			<WLAN3_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.1.WEPKey"/>
+			<WLAN3_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.2.WEPKey"/>
+			<WLAN3_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.3.WEPKey"/>
+			<WLAN3_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.4.WEPKey"/>
+			<WLAN3_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.PreSharedKey"/>
+			<WLAN4_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.X_CT-COM_APModuleEnable"/>
+			<WLAN4_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.RadioEnabled"/>
+			<WLAN4_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID"/>
+			<WLAN4_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable"/>
+			<WLAN4_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType"/>
+			<WLAN4_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BasicEncryptionModes"/>
+			<WLAN4_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes"/>
+			<WLAN4_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKeyIndex"/>
+			<WLAN4_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.1.WEPKey"/>
+			<WLAN4_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.2.WEPKey"/>
+			<WLAN4_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.3.WEPKey"/>
+			<WLAN4_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.4.WEPKey"/>
+			<WLAN4_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey"/>
+			<WLAN5_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.X_CT-COM_APModuleEnable"/>
+			<WLAN5_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.RadioEnabled"/>
+			<WLAN6_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.X_CT-COM_APModuleEnable"/>
+			<WLAN6_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.RadioEnabled"/>
+			<WLAN6_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.SSID"/>
+			<WLAN6_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.Enable"/>
+			<WLAN6_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BeaconType"/>
+			<WLAN6_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BasicEncryptionModes"/>
+			<WLAN6_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WPAEncryptionModes"/>
+			<WLAN6_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKeyIndex"/>
+			<WLAN6_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.1.WEPKey"/>
+			<WLAN6_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.2.WEPKey"/>
+			<WLAN6_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.3.WEPKey"/>
+			<WLAN6_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.4.WEPKey"/>
+			<WLAN6_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.PreSharedKey.1.PreSharedKey"/>
+			<WLAN7_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.X_CT-COM_APModuleEnable"/>
+			<WLAN7_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.RadioEnabled"/>
+			<WLAN7_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.SSID"/>
+			<WLAN7_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.Enable"/>
+			<WLAN7_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BeaconType"/>
+			<WLAN7_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BasicEncryptionModes"/>
+			<WLAN7_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WPAEncryptionModes"/>
+			<WLAN7_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKeyIndex"/>
+			<WLAN7_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.1.WEPKey"/>
+			<WLAN7_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.2.WEPKey"/>
+			<WLAN7_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.3.WEPKey"/>
+			<WLAN7_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.4.WEPKey"/>
+			<WLAN7_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.PreSharedKey.1.PreSharedKey"/>
+			<WLAN8_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.X_CT-COM_APModuleEnable"/>
+			<WLAN8_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.RadioEnabled"/>
+			<WLAN8_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.SSID"/>
+			<WLAN8_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.Enable"/>
+			<WLAN8_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BeaconType"/>
+			<WLAN8_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BasicEncryptionModes"/>
+			<WLAN8_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WPAEncryptionModes"/>
+			<WLAN8_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKeyIndex"/>
+			<WLAN8_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.1.WEPKey"/>
+			<WLAN8_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.2.WEPKey"/>
+			<WLAN8_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.3.WEPKey"/>
+			<WLAN8_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.4.WEPKey"/>
+			<WLAN8_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.PreSharedKey.1.PreSharedKey"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<OTTConfig dburi="InternetGatewayDevice.Services.X_CT-COM_IPTV.OTTConfig."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--Device authentication status-->
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<SucceededServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.X_ASB_COM_SucceededServiceName"/>
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<WLANShare dburi="InternetGatewayDevice.LANDevice.1.X_CMCC_WLANShare.1."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+		</ShortReset.>
+	</JSXC.>
+	<NJXC. n="NJXC,NJSC">
+		<ShortReset. n="ShortReset,WebResetDefault">
+			<!--Do not send "0 boot" message when first inform after local factory reset-->
+			<BootStrapFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootStrapFlag"/>
+			<BootFlag dburi="InternetGatewayDevice.ManagementServer.X_ASB_COM_BootFlag"/>
+			<RMS_URL dburi="InternetGatewayDevice.ManagementServer.URL"/>
+			<RMS_Username dburi="InternetGatewayDevice.ManagementServer.Username"/>
+			<RMS_Password dburi="InternetGatewayDevice.ManagementServer.Password"/>
+			<RMS_ConnectionRequestUsername dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestUsername"/>
+			<RMS_ConnectionRequestPassword dburi="InternetGatewayDevice.ManagementServer.ConnectionRequestPassword"/>
+			<TeleComAccount_UserName dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.UserName"/>
+			<TeleComAccount_Password dburi="InternetGatewayDevice.DeviceInfo.X_CT-COM_TeleComAccount.Password"/>
+			<AccessLimit dburi="InternetGatewayDevice.Services.X_CT-COM_MWBAND."/>
+			<RadioSwitchHiPrioFlag_2G dburi="InternetGatewayDevice.X_ASB_COM_WlanMgmt.WlanMgmt2G.RadioSwitchHiPrioFlag"/>
+			<RadioSwitchHiPrioFlag_5G dburi="InternetGatewayDevice.X_ASB_COM_WlanMgmt.WlanMgmt5G.RadioSwitchHiPrioFlag"/>
+			<!--WLAN-->
+			<WLAN1_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.X_CT-COM_APModuleEnable"/>
+			<WLAN1_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.RadioEnabled"/>
+			<WLAN2_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.X_CT-COM_APModuleEnable"/>
+			<WLAN2_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.RadioEnabled"/>
+			<WLAN2_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.SSID"/>
+			<WLAN2_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.Enable"/>
+			<WLAN2_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BeaconType"/>
+			<WLAN2_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.BasicEncryptionModes"/>
+			<WLAN2_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WPAEncryptionModes"/>
+			<WLAN2_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKeyIndex"/>
+			<WLAN2_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.1.WEPKey"/>
+			<WLAN2_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.2.WEPKey"/>
+			<WLAN2_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.3.WEPKey"/>
+			<WLAN2_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.WEPKey.4.WEPKey"/>
+			<WLAN2_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.2.PreSharedKey.1.PreSharedKey"/>
+			<WLAN3_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.X_CT-COM_APModuleEnable"/>
+			<WLAN3_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.RadioEnabled"/>
+			<WLAN3_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.SSID"/>
+			<WLAN3_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.Enable"/>
+			<WLAN3_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BeaconType"/>
+			<WLAN3_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.BasicEncryptionModes"/>
+			<WLAN3_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WPAEncryptionModes"/>
+			<WLAN3_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKeyIndex"/>
+			<WLAN3_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.1.WEPKey"/>
+			<WLAN3_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.2.WEPKey"/>
+			<WLAN3_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.3.WEPKey"/>
+			<WLAN3_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.WEPKey.4.WEPKey"/>
+			<WLAN3_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.3.PreSharedKey.1.PreSharedKey"/>
+			<WLAN4_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.X_CT-COM_APModuleEnable"/>
+			<WLAN4_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.RadioEnabled"/>
+			<WLAN4_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.SSID"/>
+			<WLAN4_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.Enable"/>
+			<WLAN4_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BeaconType"/>
+			<WLAN4_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.BasicEncryptionModes"/>
+			<WLAN4_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WPAEncryptionModes"/>
+			<WLAN4_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKeyIndex"/>
+			<WLAN4_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.1.WEPKey"/>
+			<WLAN4_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.2.WEPKey"/>
+			<WLAN4_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.3.WEPKey"/>
+			<WLAN4_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.WEPKey.4.WEPKey"/>
+			<WLAN4_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.4.PreSharedKey.1.PreSharedKey"/>
+			<WLAN5_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.X_CT-COM_APModuleEnable"/>
+			<WLAN5_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.RadioEnabled"/>
+			<WLAN6_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.X_CT-COM_APModuleEnable"/>
+			<WLAN6_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.RadioEnabled"/>
+			<WLAN6_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.SSID"/>
+			<WLAN6_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.Enable"/>
+			<WLAN6_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BeaconType"/>
+			<WLAN6_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.BasicEncryptionModes"/>
+			<WLAN6_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WPAEncryptionModes"/>
+			<WLAN6_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKeyIndex"/>
+			<WLAN6_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.1.WEPKey"/>
+			<WLAN6_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.2.WEPKey"/>
+			<WLAN6_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.3.WEPKey"/>
+			<WLAN6_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.WEPKey.4.WEPKey"/>
+			<WLAN6_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.6.PreSharedKey.1.PreSharedKey"/>
+			<WLAN7_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.X_CT-COM_APModuleEnable"/>
+			<WLAN7_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.RadioEnabled"/>
+			<WLAN7_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.SSID"/>
+			<WLAN7_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.Enable"/>
+			<WLAN7_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BeaconType"/>
+			<WLAN7_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.BasicEncryptionModes"/>
+			<WLAN7_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WPAEncryptionModes"/>
+			<WLAN7_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKeyIndex"/>
+			<WLAN7_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.1.WEPKey"/>
+			<WLAN7_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.2.WEPKey"/>
+			<WLAN7_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.3.WEPKey"/>
+			<WLAN7_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.WEPKey.4.WEPKey"/>
+			<WLAN7_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.7.PreSharedKey.1.PreSharedKey"/>
+			<WLAN8_APModuleEnable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.X_CT-COM_APModuleEnable"/>
+			<WLAN8_RadioEnabled dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.RadioEnabled"/>
+			<WLAN8_SSID dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.SSID"/>
+			<WLAN8_Enable dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.Enable"/>
+			<WLAN8_BeaconType dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BeaconType"/>
+			<WLAN8_BasicEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.BasicEncryptionModes"/>
+			<WLAN8_WPAEncryptionModes dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WPAEncryptionModes"/>
+			<WLAN8_WEPKeyIndex dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKeyIndex"/>
+			<WLAN8_WEPKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.1.WEPKey"/>
+			<WLAN8_WEPKey_2 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.2.WEPKey"/>
+			<WLAN8_WEPKey_3 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.3.WEPKey"/>
+			<WLAN8_WEPKey_4 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.WEPKey.4.WEPKey"/>
+			<WLAN8_PreSharedKey_1 dburi="InternetGatewayDevice.LANDevice.1.WLANConfiguration.8.PreSharedKey.1.PreSharedKey"/>
+			<WAN dburi="InternetGatewayDevice.WANDevice.%d.WANConnectionDevice.%d."/>
+			<LAN_ITFCCFG dburi="InternetGatewayDevice.LANDevice.%d.LANEthernetInterfaceConfig.%d."/>
+			<Layer3Forwarding dburi="InternetGatewayDevice.Layer3Forwarding."/>
+			<OTTConfig dburi="InternetGatewayDevice.Services.X_CT-COM_IPTV.OTTConfig."/>
+			<!--SIP-->
+			<VOICE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.SIP."/>
+			<VOICE_LINE_SIP dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<!--H248-->
+			<VOICE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_H248."/>
+			<VOICE_ASB_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_ASB_COM_H248."/>
+			<VOICE_LINE_CT_H28 dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.X_CT-COM_H248."/>
+			<VOICE_LINE_Enable dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.Line.%d.Enable"/>
+			<VOICE_LINE_TimerShort dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerShort"/>
+			<VOICE_LINE_TimerLong dburi="InternetGatewayDevice.Services.VoiceService.%d.VoiceProfile.%d.X_CT-COM_InterDigitTimerLong"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--Device authentication status-->
+			<UserInfo_Status dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Status"/>
+			<UserInfo_Result dburi="InternetGatewayDevice.X_CT-COM_UserInfo.Result"/>
+			<UserInfo_ServiceNum dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceNum"/>
+			<UserInfo_ServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.ServiceName"/>
+			<SucceededServiceName dburi="InternetGatewayDevice.X_CT-COM_UserInfo.X_ASB_COM_SucceededServiceName"/>
+			<NTP dburi="InternetGatewayDevice.Time."/>
+			<WLANShare dburi="InternetGatewayDevice.LANDevice.1.X_CMCC_WLANShare.1."/>
+			<!--BUCP GIS-->
+			<Enable dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.Enable"/>
+			<UUID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.UUID"/>
+			<RegID dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.BUCPEDeviceInfo.RegID"/>
+			<GISInfoA dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoA."/>
+			<GISInfoB dburi="InternetGatewayDevice.X_ASB_COM_BUCPE.GISInfoB."/>
+		</ShortReset.>
+	</NJXC.>
+	<ZJXC. n="ZJXC,ZJMC,ZJSC,ZJNC,ZJTC">
+		<RemoteResetFactory. n="RemoteResetFactory,WebResetFactory,ShortReset,LongReset">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</RemoteResetFactory.>
+	</ZJXC.>
+	<LNSC. n="LNSC">
+		<LongReset.>
+			<ClearLOIDProtection act="ClearLOIDProtection" />
+		</LongReset.>
+	</LNSC.>
+	<CQSC. n="CQSC">
+        <LongReset.>
+            <ClearLOIDProtection act="ClearLOIDProtection" />
+        </LongReset.>
+    </CQSC.>
+	<BJSC. n="BJSC">
+		<RemoteResetFactory. n="RemoteResetFactory,WebResetDefault">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</RemoteResetFactory.>
+	</BJSC.>
+	<SNSC. n="SNSC">
+		<RemoteResetFactory. n="RemoteResetFactory,WebResetDefault">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</RemoteResetFactory.>
+	</SNSC.>
+	<JLSC. n="JLSC">
+		<RemoteResetFactory. n="RemoteResetFactory,WebResetDefault">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</RemoteResetFactory.>
+	</JLSC.>
+	<GXSC. n="GXSC">
+		<RemoteResetFactory. n="RemoteResetFactory,WebResetFactory">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</RemoteResetFactory.>
+	</GXSC.>
+	<HBSC. n="HBSC">
+		<RemoteResetFactory. n="RemoteResetFactory,WebResetFactory">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+		</RemoteResetFactory.>
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+	</HBSC.>
+	<GDSC. n="GDSC">
+		<LongReset. n="LongReset">
+			<!--LOID-->
+			<LOID_User dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserName"/>
+			<LOID_Pass dburi="InternetGatewayDevice.X_CT-COM_UserInfo.UserId"/>
+			<!--SLID-->
+			<SUBSLOCID_Password dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.Password"/>
+			<SUBSLOCID_HexSLID dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.HexSLID"/>
+			<SUBSLOCID_PLOAMTyp dburi="InternetGatewayDevice.X_ASB_COM_GPONInfo.SUBSLOCID.PLOAMTyp"/>
+			<!--clear smart data-->
+			<ClearSmartConfigs f="true" act="DoSystem" v="rm -rf /configs/spc/;mkdir -p /configs/spc"/>
+			<!--add reset configuration for pcm -->
+			<AddRstCfgPcmFlag f="true" act="DoSystem" v="touch /configs/rtscfg_keyparam_pcm"/>
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/api-permission" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/data/plugins" />
+			<RemoveFiles f="true" act="RemoveFiles" v="/logs/felix-mangement" />
+			<!--clear for dhcp-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/etc/udhcpd.leases" />
+			<RestoreNormalCal f="true" act="DoSystem" v="/usr/sbin/restore_normal_cal.sh"/>
+			<!--clear for tr069-->
+			<RemoveFiles f="true" act="RemoveFiles" v="/configs/tr069_conf/wanmap" />
+		</LongReset.>
+	</GDSC.>
+</KeyParameter.>

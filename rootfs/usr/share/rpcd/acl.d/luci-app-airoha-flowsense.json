@@ -1,0 +1,23 @@
+{
+	"luci-app-airoha-flowsense": {
+		"description": "Grant access to Airoha FlowSense offload & PPE monitor",
+		"read": {
+			"ubus": {
+				"luci.airoha_flowsense": [ "getOverview", "getStatus", "getPpeEntries", "getTokenInfo", "getFrameEngine", "getMulticastAccel", "getFlowOffload", "getGroAccel", "getWanHealth", "getJitterResult", "getBridgeStats", "getNpuBypass", "getConflictAlerts", "getEthStats", "getPingTarget" ]
+			},
+			"file": {
+				"/sys/kernel/debug/ppe/entries": [ "read" ],
+				"/sys/kernel/debug/ppe/bind": [ "read" ],
+				"/sys/kernel/debug/ieee80211/*/mt76/token_info": [ "read" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.airoha_flowsense": [ "setPingTarget" ]
+			},
+			"uci": {
+				"npu-monitor": [ "write" ]
+			}
+		}
+	}
+}

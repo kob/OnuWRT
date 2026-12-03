@@ -1,0 +1,403 @@
+#!/bin/sh
+PROFILE_CFG=/userfs/profile.cfg
+
+if [ -f $PROFILE_CFG ] ; then
+    chmod 777 $PROFILE_CFG
+    . $PROFILE_CFG
+fi
+
+# [移植 2026-09-17] /dev 由内核 devtmpfs 提供、/tmp 由 OpenWrt 提供，不再重挂
+# （重挂 tmpfs 会盖掉 procd 已在用的 /dev；/tmp 下还挂着 /var/run 与 ubus socket）
+grep -q " /dev " /proc/mounts || mount -t tmpfs none /dev
+/usr/script/makedev.sh
+grep -q " /tmp " /proc/mounts || mount -t tmpfs /dev/ram1 /tmp -o nodev,nosuid,size=128m
+
+#creat directory for boot ready, add by mliu
+mkdir -p /tmp/boot
+chmod 1776 /tmp/boot
+
+mount -a
+insmod /lib/driver/nand_drv.ko
+insmod /lib/driver/ri.ko
+# [2026-10-26 z76] PON 模式单一真源
+#   cfgmgr 的 cfg_bootPonMgt 经 ri_get_uplink_init_mode() 直接读 hcfg 的 Pon.Uplink.Mode
+#   决定走 omciMgr(XGPON=3) 还是 epon_oam(EPON=7)；而 hcfg.ko 只在 insmod 时读一次文件，
+#   所以必须在它之前按「pon_mode_target > cmdline onu_type」把板型值校正过来。
+if [ -x /usr/script/hcfg_pon_mode.sh ]; then
+    ( export LD_LIBRARY_PATH=/opt/vendor/lib:$LD_LIBRARY_PATH; sh /usr/script/hcfg_pon_mode.sh )
+else
+    logger -t rcS "!! hcfg_pon_mode.sh 缺失: PON 模式按板型原值走(cfgmgr 可能走 EPON 分支)"
+fi
+insmod /lib/driver/hcfg.ko
+echo "insmod board_dev module ..." >/dev/null
+insmod /lib/driver/board_dev.ko
+
+RIINFO=$(/sbin/ritool dump)
+OPID=$(echo "$RIINFO" |grep OperatorID |grep OperatorID |awk '{print substr($2,12)}')
+MFRID=$(echo "$RIINFO" |grep  MfrID | awk -F ':' '{print $2}')
+G984Serial=$(echo "$RIINFO" |grep G984Serial | awk -F ':' '{print $2}')
+Mnemonic=$(echo "$RIINFO" |grep Mnemonic | awk -F ':' '{print $2}' |head -n 1)
+SLICTYPE=$(echo "$RIINFO" |grep SlicType |awk -F ' ' '{print $10}' | awk -F '[' '{print $2}' | awk -F ']' '{print $1}')
+SOCTYPE=$(echo "$RIINFO" |grep SOC | awk -F ' ' '{print $13}' | awk -F '[' '{print $2}' | awk -F ']' '{print $1}')
+BID=$(echo "$RIINFO" |grep BoardID | awk -F ':' '{print $2}')
+Pro_id=$(echo "$RIINFO" | grep Province |grep Province |awk '{print substr($2,10)}')
+PARTNUM=$(echo "$RIINFO" |grep PartNumber | awk -F ':' '{print $2}')
+MACAddr=$(echo "$RIINFO" |grep MACAddress | awk -F ':' '{print $2":"$3":"$4":"$5":"$6":"$7}')
+POTS=$(hcfgtool get Pots.Num)
+USBNUM=$(hcfgtool get Usb.Num)
+WIFINUM=$(hcfgtool get Wifi.Num)
+
+
+#ct requirement
+# 2023-5-31: CT BMT eBPF test case requires /var/tmp directory.
+# [移植 2026-09-17] 厂商 UBI 分区（mtd10/13/15 -> /configs /logs /opt/upt/apps）在 immortal 上不存在。
+# mountfs.sh 内含 ubiformat 抹除分区 + 挂载失败就 reboot，绝对不能跑。
+#/usr/script/mountfs.sh $OPID
+# [移植 2026-09-17] /data(=/opt/upt/apps) 与 /var/{ct,local,tmp,log,run} 都是厂商分区产物；
+# immortal 的 /var -> /tmp 由 OpenWrt 建好，/data 不存在
+#mkdir -p /opt/upt/apps/mnt1
+#mkdir -p /opt/upt/apps/mnt2
+#[[ -d /data/ct ]] || mkdir -p /data/ct
+#mount --bind /data/ct/ /usr/local/ct/
+#mkdir -p /var/ct/tmp
+#mkdir -p /var/local/tmp
+#mkdir -p /var/tmp
+#mkdir -p /var/log
+#mkdir -p /var/run
+# [移植 2026-09-17] lxc 由 immortal 提供，原厂 lxc.sh 已删
+#/usr/script/lxc.sh
+
+#no need copy etc to config every reboot,but only for upgrade and switch image
+# [移植 2026-09-17] buildcheck.sh 是 #!/bin/bash（pon-min / immortal 都没有 bash），
+# 且它会 `mount --bind /configs/etc /etc` 盖掉 immortal 真实的 /etc；/configs 分区也不存在
+#source /usr/etc/scripts/buildcheck.sh
+
+# [移植 2026-09-17] 厂商 glibc 库在 /opt/vendor/lib（/lib 下是绝对路径软链），补进搜索路径
+export LD_LIBRARY_PATH=/opt/vendor/lib:/usr/vendor/lib:/rom/usr/vendor/lib:/lib:/usr/lib:/lib64:$LD_LIBRARY_PATH
+
+insmod /lib/driver/klog.ko
+
+# [移植 2026-09-17] source 是 bash 关键字；immortal busybox ash 未编入 ASH_BASH_COMPAT
+#   -> 报 "source: not found"(127)，isFactoryMode 未定义、isFactoryResult 变成 127。
+#   （下游 `[ $isFactoryResult = 1 ] && [ -e /dev/mtd1 ]` 有 /dev/mtd1 守卫兜底，
+#     但语义必须正确。）改用 POSIX 的 `.`
+. /usr/script/isFactory.sh
+isFactoryMode
+isFactoryResult=$?
+echo $isFactoryResult >/dev/null
+
+# [移植 2026-09-17] 账号由 immortal /etc/shadow 管理，原厂 config_passwd.sh 已删
+#/usr/script/config_passwd.sh $isFactoryResult
+
+echo "prepare led.conf for tcledctrl.ko in sdk_moudles.sh" >/dev/null
+cp -f /usr/hwconfig/$BID/led.conf /tmp/
+
+[ -x /usr/script/boot_wlan.sh ] && /usr/script/boot_wlan.sh $WIFINUM $BID
+
+insmod /lib/modules/module_sel.ko
+insmod /lib/modules/tcledctrl.ko
+insmod /lib/modules/tccicmd.ko
+# [移植 2026-09-19] 防 panic + PON 注册门控 前置固化（插在 tccicmd.ko 之后）
+# 因果链: hybrid 下置换的 cfgmgr 无 AutoPonState 逻辑
+#   -> /tmp/autoponini/supportauto 门控不建 -> /sbin/pon_mode_detect 不跑
+#   -> autopon.conf 停在 CurrentPonMode=Unknown
+#   -> PON 注册流程未启动 -> MPCP 未注册 / 无 LLID / tx=0
+# 手段: 预置 modedata.txt = BOARD_UPLINK_XEPON。
+# [2026-10-09 z69 纯手动] 删 supportauto 门控 —— 不拉起 /sbin/pon_mode_detect（**此决定维持不变**）。
+#   理由(2026-10-21 复核)：厂商探测器出厂 EnableAutoPon=FALSE，无 /configs/bosa 标定时只会
+#   "not do adaptive pon"；且 09-30 实测其行为是把 XGPON 翻成 XEPON —— 正是会把 flash 模式
+#   搞错、进而触发 xpon_10g.ko gpon_init 的 mode 门控失败 => PLOAM tasklet 不建 =>
+#   NULL tasklet panic 的那类自愈。故光学探测器不恢复，只恢复「按板型判定」。
+#   注: /tmp/autoponini 目录仍建(modedata.txt 要落这里, epon_oam 依赖它防 panic)。
+mkdir -p /tmp/autoponini
+if [ -x /usr/script/seed_modedata.sh ]; then
+    sh /usr/script/seed_modedata.sh
+else
+    logger -t rcS "!! seed_modedata.sh 缺失: modedata 未预置, epon_oam 可能以 mode=0 初始化(panic)"
+fi
+# /configs/autoX*Mode 三选一门控（config_pon_mode.sh 读它决定 sys onumode）
+# [2026-09-21 双模] 原逻辑每次开机按 hcfg 板型值重建，且未知值兜底 XEPON，
+#   -> 用户手动切的 XGPON(onu_type 62) 会被下次开机打回 XEPON(32)，无法锁模式。
+# [2026-10-21 恢复 auto(按板型判定)] 用户令恢复 z69 删掉的兜底。三级优先：
+#   ① /configs/pon_mode_target 存在且为 xgpon|xepon -> 用户显式锁定，最高优先
+#   ② 否则按 bootargs 的 onu_type（双模设备唯一可信判据）：6=XGPON / 2,3,4,5,c=XEPON
+#   ③ onu_type 读不到或不在上表内 -> 【不 touch 任何标志】，config_pon_mode.sh 直接 return 0，flash 模式保持原样
+#   ★ 为什么必须恢复 ②：xpon_10g.ko 的 gpon_init 只在 mode ∈ {6,7,8,9,10} 时才调 ploam_init
+#     建 5 个 PLOAM tasklet(gpGponPriv+0x8b8/0x8e0/0x908/0x930/0x958)。z69 删掉 ② 后，
+#     若开机时 flash 模式不在该集合（例如 xepon_asy 而实线路是 XGPON），tasklet_struct 保持
+#     全零，xpon_int.ko 的 PON 中断一触发就是 tasklet_action 调 func==NULL ->
+#     pc=0x0 -> "Fatal exception in interrupt" 内核 panic。② 就是把开机模式纠回板型对应值的那层保护。
+rm -f /configs/autoXgponMode /configs/autoGponMode /configs/autoEponMode /configs/autoXeponMode 2>/dev/null
+mkdir -p /configs 2>/dev/null
+( export LD_LIBRARY_PATH=/opt/vendor/lib:$LD_LIBRARY_PATH
+  T=""
+  if [ -f /configs/pon_mode_target ]; then
+      T=$(cat /configs/pon_mode_target 2>/dev/null | tr -d " \t\r\n")
+  fi
+  case "$T" in
+      xgpon) touch /configs/autoXgponMode
+             logger -t rcS "pon target = XGPON (user pinned via /configs/pon_mode_target, onu_type 62)" ;;
+      xepon) touch /configs/autoXeponMode
+             logger -t rcS "pon target = XEPON (user pinned via /configs/pon_mode_target, onu_type 32)" ;;
+      *) OT=$(cat /proc/cmdline 2>/dev/null | tr ' ' '\n' | grep '^onu_type=' | cut -d= -f2 | tr -d '\r\n\t ')
+         OT=${OT#0x}; OT=${OT#0X}
+         case "$OT" in
+             6*) touch /configs/autoXgponMode
+                 logger -t rcS "pon target = XGPON (bootargs onu_type=$OT)" ;;
+             2*|3*|4*|5*|c*|C*) touch /configs/autoXeponMode
+                 logger -t rcS "pon target = XEPON (bootargs onu_type=$OT)" ;;
+             *) logger -t rcS "!! bootargs onu_type=[$OT] unknown, keep flash pon mode unchanged" ;;
+         esac ;;
+  esac )
+
+if [ -x /usr/script/config_pon_mode.sh ]; then
+    ( export LD_LIBRARY_PATH=/opt/vendor/lib:$LD_LIBRARY_PATH; sh /usr/script/config_pon_mode.sh )
+else
+    logger -t rcS "!! config_pon_mode.sh 缺失: PON 模式未固化"
+fi
+# [移植 2026-09-19] 旧调用已禁用: 改由上方固化段调新版
+insmod /lib/modules/sif.ko
+#insmod /lib/modules/mt7915_ap.ko
+#insmod /lib/modules/mapfilter.ko
+#insmod /lib/modules/sw_rps_for_wifi.ko
+/usr/script/boot_pon_driver.sh
+/usr/script/boot_bosa.sh $BID
+/usr/script/sdk_moudles.sh $BID $OPID
+# [移植 2026-09-19] ONU MAC 固化（插在 sdk_moudles.sh 之后、modulemgr 之前）
+# 现象: epon_oam 的 getOnuMacAddr() 读 eth 的 MAC 作为 MPCP REGISTER_REQ 源 MAC。
+#   /tmp/oam_debug: [getOnuMacAddr][611] format array src_mac= 00:aa:bb:01:23:40
+# 根因: imm(armvirt) 的 eth 是默认假 MAC 00:aa:bb:01:23:40；原厂只给 br0/nas* 设 MAC，
+#   从不给 eth 设，所以 epon_oam 拿到假 MAC -> OLT 不认 -> MPCP 不注册(tx=0/无 LLID)。
+# 手段: 从 RI 读真实 MAC 写进 eth。真实值 e0:3d:a6:5e:83:e1（与 mtd7 @62 一致）。
+# 安全: br-lan 成员是 eth0/eth1.0/eth2.0。eth0 改了会让 br-lan MAC 跟着变(桥取首成员 MAC),
+#   LAN 侧 ARP 会自愈, IP 不变。eth1/eth3 是 LAN 口派生 MAC, 不动。
+# ⚠️ 别用 tr -d '[:space:]' —— busybox tr 不支持 POSIX 字符类, 会把 [:space:] 当成
+#    字符集合, 连 ':' 'e' 'a' 'c' 一起删掉(e0:3d:a6:5e:83:e1 -> 03d65831)。用 sed 过滤。
+MAC=$(ritool get MACAddress 2>/dev/null | awk -F 'MACAddress:' '{print $2}' | sed 's/[^0-9A-Fa-f:]//g')
+case "$MAC" in
+    ??:??:??:??:??:??)
+        for IF in eth eth0; do
+            ifconfig $IF down 2>/dev/null
+            ifconfig $IF hw ether "$MAC" 2>/dev/null
+            ifconfig $IF up 2>/dev/null
+        done
+        logger -t rcS "ONU MAC 固化: eth/eth0 -> $MAC"
+        ;;
+    *)
+        logger -t rcS "!! RI MACAddress 读取失败[$MAC], eth MAC 未修正(epon_oam 会用假 MAC 00:aa:bb:01:23:40)"
+        ;;
+esac
+insmod /lib/driver/soc.ko
+insmod /lib/driver/gpio_mgr.ko
+insmod /lib/driver/nethook.ko
+insmod /lib/driver/netlinkmsg.ko
+# [2026-10-26] ebt_pktfilter.ko 依赖 netlinkmsg.ko 导出的 send_MacFilterMsg，
+#   原先放在 etc/modules.d/41-ebtables 里必然失败（modules.d 由 kmodloader 在
+#   S10boot 阶段加载，远早于本行）——串口日志实证：
+#   `ebt_pktfilter: Unknown symbol send_MacFilterMsg (err -2)`。改到本行之后加载。
+insmod /lib/modules/5.4.55/ebt_pktfilter.ko 2>/dev/null
+insmod /lib/driver/i2c_drv.ko
+# [移植 2026-09-18] mt_whnat_7916d.ko 依赖 WiFi（mt_wlan_hook_register / hc_get_chip_ops 等 7 个符号），
+#   本目标不带 WiFi -> 加载必然 unknown symbol，刷屏且污染 taint。
+#   !! XG140 等带 WiFi 的板型必须恢复这一行（与 boot_wlan.sh 一同开）!!
+#insmod /lib/modules/mt_whnat_7916d.ko
+
+#Adjust skbmgr_4k_limit to improve throughput
+echo 16384  > /proc/net/skbmgr_4k_limit
+echo 30000 > /proc/net/skbmgr_limit
+echo 42000 > /proc/net/skbmgr_driver_max_skb
+
+#Change linux memory watermark (min, low, high) to (618, 3174, 5730)*4KB
+echo  267 > /proc/sys/vm/watermark_scale_factor
+
+insmod /lib/driver/gpio-led.ko
+insmod /lib/driver/button_driver.ko
+#mknod /dev/i2c-0 c 89 0
+#mknod /dev/gpio_mgr_drv c 50 1
+
+#Enable mirror at next onu boot
+if test -e /configs/mirror_enable
+then
+	/configs/mirror.sh &
+	rm /configs/mirror_enable -fr
+fi
+
+/usr/script/boot_lan_phy_an8811.sh $TCSUPPORT_ETHER_8811 $TCSUPPORT_CPU_EN7581
+
+#insmod sysdrivers modules
+echo $Pro_id >/dev/null
+/usr/script/sysdrvs_modules.sh $Pro_id
+
+#Loop detect function setting
+halmgr lp set_bcast_storm_contr
+insmod /lib/driver/klpd.ko
+#Loop detect function setting end
+
+[ -x /usr/script/boot_wlan_hal.sh ] && /usr/script/boot_wlan_hal.sh
+
+if [ -e /usr/script/rebootcheck.sh ]; then
+	sh /usr/script/rebootcheck.sh
+fi
+
+if [ -e /usr/script/panic_mtdoops.sh ]; then
+	sh /usr/script/panic_mtdoops.sh
+fi
+
+#init lan and web
+ifconfig lo 127.0.0.1
+route add -net 127.0.0.0 netmask 255.255.0.0 lo
+ifconfig eth0 | sed -n '1p' | sed 's/^.*HWaddr /WAN_MAC=/g' >> /etc/mac.conf
+ifconfig eth0 | sed -n '1p' | sed 's/^.*HWaddr /LAN_MAC=/g' >> /etc/mac.conf
+# [移植 2026-09-17] G2（用户定：LAN 走 immortal netifd，禁原厂）：
+#   原厂 lan.sh 会 `brctl addbr br0` + `ifconfig br0 192.168.1.1`，
+#   与 netifd 按 /etc/config/network 建的 br-lan(192.168.1.1) 撞 IP、并抢 eth0 -> 竞态。
+#   停用整脚本；但 eth1.0/eth2.0/eth3.0 是 vlanctl.ko 的【硬件 VLAN 表】产物，
+#   netifd 建不出来（bridge vlan add 不更新硬件表），所以保留建口部分：
+#   -> 改为 /usr/script/lan_vlanonly.sh（只建口 + set-if-mode-rg + up，不建桥、不配 IP）。
+#   IP / bridge / DHCP 全交给 netifd（见 /etc/config/network）。
+#/usr/script/lan.sh
+/usr/script/lan_vlanonly.sh
+#global initialization of the non-root environment
+# [移植 2026-09-17] procap 为非 root 沙箱（原厂首行 shebang 损坏，从未生效），OpenWrt 自带权限模型；thttpd 由 uhttpd 取代
+#if [ -f /usr/script/procap.sh ]; then
+#	/usr/script/procap.sh -i
+#fi
+
+# [移植 2026-09-17] procap 为非 root 沙箱（原厂首行 shebang 损坏，从未生效），OpenWrt 自带权限模型；thttpd 由 uhttpd 取代
+#if [ -f /usr/script/procap.sh ]; then
+#	/usr/script/procap.sh -r '/webs/thttpd -dd /webs'
+#else
+#	/webs/thttpd -dd /webs &
+#fi
+
+# [移植 2026-09-17] 启动日志由 OpenWrt log 服务接管
+#/usr/script/create_bootlog.sh $isFactoryResult $MFRID $G984Serial $Mnemonic $MACAddr $PARTNUM
+
+/usr/script/boot_usb.sh $USBNUM
+insmod /lib/modules/thermal.ko &
+#this must at the end of RCS ----start
+# [移植 2026-09-17] 语音改由 procd 服务 /etc/init.d/xg040-voice 托管（带 respawn，Pots.Num=0 自闸）
+#/usr/script/boot_dsp_voice.sh $isFactoryResult $SLICTYPE $SOCTYPE $POTS
+
+# [移植 2026-09-17] core dump 由 OpenWrt sysctl 配置
+#/usr/script/config_core_dump.sh
+
+# [移植 2026-09-17] G1：immortal 的 busybox 没有 taskset applet，三个 PATH 目录也没有该文件。
+#   原写法整行退出 127 -> tcwdog 从不启动 -> 硬件看门狗没人喂（平台若自动开表就会反复重启）。
+#   改为：有 taskset 就绑核（原行为），没有就直接跑（绑核是时延优化，不是功能前提）。
+#   写法与 usr/script/xg040-cvp.sh:49 的已有降级一致。
+if command -v taskset >/dev/null 2>&1; then
+	taskset 0x7 tcwdog -t 1 /dev/watchdog &
+else
+	tcwdog -t 1 /dev/watchdog &
+fi
+/sbin/reboot_monitor &
+
+/usr/script/config_omci_preconfig.sh
+# [移植 2026-09-17] TR069 改由 procd 服务 /etc/init.d/xg040-tr069 托管（带 respawn）
+#/usr/script/config_tr069.sh
+# [移植 2026-09-17] cron 由 immortal /etc/init.d/cron 提供，原厂 config_crond.sh 已删
+#/usr/script/config_crond.sh
+
+#start remote ssh debug
+# [移植 2026-09-17] 原厂 dropbear 已从 usr/etc/init.d 移除，OpenWrt 用 /etc/init.d/dropbear
+#source /usr/etc/init.d/dropbear start &
+
+#appmgr cfgmgr msgmgr start from here
+/sbin/modulemgr &
+# [2026-10-26] 编排链看护：只留痕，cfgmgr 30s 未出现才按原生顺序补拉一次。
+#   链路真相（反汇编取证）：appmgr 自己会 system("cfgmgr ") 拉起 cfgmgr，
+#   cfgmgr 的 cfg_bootomciMgr 再拉 omciMgr/parser —— 不需要在此显式补拉。
+#   本脚本用于记录谁没起来（/tmp/xg040-chain.log），不 kill、不调 omcli。
+[ -x /usr/script/xg040-chain-guard.sh ] && /usr/script/xg040-chain-guard.sh &
+
+# [移植 2026-09-17] 热插拔由 procd 接管（/sbin/hotplug-call + /etc/hotplug.d + /etc/hotplug.json）。
+# 原厂把 /proc/sys/kernel/hotplug 指向 /sbin/mdev，会把 procd 的 hotplug 抢掉。
+#echo "start mdev for usb devices"
+#mount -t usbfs none /proc/bus/usb
+#echo > /dev/mdev.seq
+#echo /sbin/mdev > /proc/sys/kernel/hotplug
+
+# [移植 2026-09-17] 无 samba（pon-min/immortal 均无），原厂 config_samba_performance.sh 已删
+#/usr/script/config_samba_performance.sh
+
+/usr/script/boot_traffic_services.sh $OPID
+
+if [ "$TCSUPPORT_ARM_SECURE_BOOT" != "" ] ;then
+	mknod /dev/secure_upgrade c 160 0
+	insmod  /lib/modules/secureupgrade.ko
+fi
+
+#mdev -s
+image_done
+
+#init logger
+LOGGER="cat"
+[ -x /usr/bin/logger ] && LOGGER="logger -s -p 6 -t sysinit"
+
+# [移植 2026-09-17] /etc/rc.d/S* 由 procd 负责（/etc/inittab 的 ::sysinit: -> procd rcS() 自己 glob）。
+# 原厂这段是从它自己的 /etc/rc.d 里跑 S80dbusd.sh；pon-min 的 rc.d 放的是 imm 服务，
+# 若保留会把每个服务跑两遍（procd 跑 "boot" + 这里跑 "start"）-> 竞态。
+#run_scripts() {
+#    for i in /etc/rc.d/$1*; do
+#        [ -x $i ] && $i $2 2>&1
+#    done | $LOGGER
+#}
+#
+#if [ "$1" = "K" ]; then
+#    run_scripts "$1" "$2"
+#else
+#    run_scripts "S" "start" &
+#fi
+
+# [移植 2026-09-17] /configs 与 /logs 是厂商分区，immortal 上不存在
+#/sbin/inotify_monitor /configs/ -t 3600 -l 300 -d 0 -o /logs/inotifymonitor.log &   #### 12H record modify files and MAX num 200 recordfiles
+
+####### disable Phy EEE #######
+#echo " tce setPowerSaving off " >/proc/tc3162/tcci_cmd  # A20210040_EN7580_GPHY_APN_OSBNB00134444
+echo "tce emiiw 9 7 3c 0">/proc/tc3162/tcci_cmd
+echo "tce emiiw 10 7 3c 0">/proc/tc3162/tcci_cmd
+echo "tce emiiw 11 7 3c 0">/proc/tc3162/tcci_cmd
+echo "tce emiiw 12 7 3c 0">/proc/tc3162/tcci_cmd
+
+
+if [ -f /configs/postapp.sh ] ; then
+    /configs/postapp.sh
+fi
+
+# [移植 2026-09-17] backup_restore.sh 走 restore_configs + /dev/mtd1（厂商 flash 备份）；
+# immortal 上既没有 /dev/mtd1 也没有 restore_configs 二进制
+if [ $isFactoryResult = 1 ] && [ -e /dev/mtd1 ];then
+	/usr/etc/scripts/backup_restore.sh autobackup &
+
+fi
+
+# [移植 2026-09-17] iRobust 压测为工厂测试用，依赖 memtester/mtd_drv.ko（两边都无），已删
+#if [ $isFactoryResult == 0 -a -e /configs/.robust_test ];then
+#	echo "iRobust test now ..."
+#	/usr/script/iRobust_test.sh  3150 &
+#	rm -rf /configs/.robust_test
+#fi
+
+# for ntpv6 wan in en 7580
+echo twoway 1 > /proc/tc3162/forward_left_to_right
+
+#dying gasp
+insmod /lib/modules/dying_gasp.ko
+insmod /lib/driver/nsb_dying_gasp.ko
+
+if [ "$BID" = "XG140GTF-S" -o "$BID" = "XG140GTF-S-XEPON" -o "$BID" = "XG040GTF-S" -o "$BID" = "XG040GTF-S-XEPON" ] ; then
+	logger -p local1.warn "####close NPU####"
+	sys memwl 0x1ec06004 0x0
+	sys memwl 0x1ec06000 0x0
+	sys memwl 0x1ec06000 0x1
+	sys memwl 0x1EC06008 0x000001ff
+	sys memwl 0x1fa201E4 0xFFFFFFEF
+	sys memwl 0x1fa201EC 0xFFEFFFFF
+	sys memwl 0x1FA20204 0xFFFF8FFF
+	sys memwl 0x1fa201fc 0x7
+fi
+
+#end rcS
+#====================
+

@@ -1,0 +1,104 @@
+#!/bin/sh
+
+G_MAX_IPV4_ALLOWED=18   
+G_MAX_IPV6_BRIEF_FORMAT_ALLOWED=2
+G_MAX_IPV6_FULL_FORMAT_ALLOWED=2
+G_MAC_FORMAT_ALLOWED=5
+
+check_mac_address()
+{
+    tmp=`echo $1 | grep -E "([[:xdigit:]]{1,2}:){5}[[:xdigit:]]{1,2}"`
+    if [ "${tmp}" = "" ]; then
+        return 1
+    else
+        cnt=`echo ${tmp} | grep -o ':' | wc -l`
+        if [ ${cnt} -gt $G_MAC_FORMAT_ALLOWED ]; then
+            return 1
+        else
+            return 0
+        fi
+    fi
+}
+
+check_ip_address()
+{
+    tmp=`echo $1 | grep -E "^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$"`
+    if [ "${tmp}" = "" ]; then
+       :
+    else
+        FIELD1=$(echo ${tmp}|cut -d. -f1)
+        FIELD2=$(echo ${tmp}|cut -d. -f2)
+        FIELD3=$(echo ${tmp}|cut -d. -f3)
+        FIELD4=$(echo ${tmp}|cut -d. -f4)
+        if [ $FIELD1 -le 255 -a $FIELD2 -le 255 -a $FIELD3 -le 255 -a $FIELD4 -le 255 ]; then
+            return 0
+        fi
+    fi
+    
+    tmp=`echo $1 | grep -E "^\s*((([0-9A-Fa-f]{1,4}:){7}([0-9A-Fa-f]{1,4}|:))|(([0-9A-Fa-f]{1,4}:){6}(:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9A-Fa-f]{1,4}:){5}(((:[0-9A-Fa-f]{1,4}){1,2})|:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9A-Fa-f]{1,4}:){4}(((:[0-9A-Fa-f]{1,4}){1,3})|((:[0-9A-Fa-f]{1,4})?:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9A-Fa-f]{1,4}:){3}(((:[0-9A-Fa-f]{1,4}){1,4})|((:[0-9A-Fa-f]{1,4}){0,2}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9A-Fa-f]{1,4}:){2}(((:[0-9A-Fa-f]{1,4}){1,5})|((:[0-9A-Fa-f]{1,4}){0,3}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9A-Fa-f]{1,4}:){1}(((:[0-9A-Fa-f]{1,4}){1,6})|((:[0-9A-Fa-f]{1,4}){0,4}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(:(((:[0-9A-Fa-f]{1,4}){1,7})|((:[0-9A-Fa-f]{1,4}){0,5}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:)))(%.+)?\s*$"`
+    if [ "${tmp}" = "" ]; then
+        return 1
+    else
+        return 0
+    fi
+}
+
+usage()
+{
+  echo "Usage:"
+  echo "session -L or session <host_mac> -L or session <dst_ip> -L"
+}
+
+__main__()
+{
+    if [ $# -eq 0 ]; then
+        usage
+        exit 1
+    fi
+
+    if [ $# -eq 1 ]; then
+        if [ "$1" = "-L" ]; then
+            /sbin/conntrack -C
+        fi
+    elif [ $# -eq 2 ] && [ "$2" = "-L" ]; then
+        check_mac_address $1
+        if [ $? != 0 ]; then
+            check_ip_address $1
+            if [ $? != 0 ]; then
+                echo "[ ERROR ] '$1' is a invalid mac or ip address."
+            else
+                DIP_LST=`nohup /sbin/conntrack -L --dst=$1 | grep src | awk -F'dst=' '{print $2}' | awk '{print $1}'`
+                if [ "${DIP_LST}" = "" ]; then
+                    echo 0
+                else
+                    echo "${DIP_LST}" | awk '{ lines[$0]++ } END { for (line in lines) print line, lines[line] }'
+                fi
+            fi
+        else
+            tmp=`ip neighbor | grep $1 | grep "REACHABLE" | awk '{print $1}'`
+            if [ "${tmp}" != "" ]; then
+                DIP_LST="";
+                for host_ipaddr in ${tmp}; do
+                    HOST_DIP_LST=`nohup /sbin/conntrack -L --src=${host_ipaddr} | grep src | awk -F'dst=' '{print $2}' | awk '{print $1}'`
+                    if [ "${HOST_DIP_LST}" = "" ]; then
+                        continue
+                    fi
+                    if [ "${DIP_LST}" = "" ]; then
+                        DIP_LST=${HOST_DIP_LST}
+                    else
+                        DIP_LST=${DIP_LST}"\n"${HOST_DIP_LST}
+                    fi
+                done
+                if [ "${DIP_LST}" != "" ]; then
+                    echo -e "${DIP_LST}" | awk '{ lines[$0]++ } END { for (line in lines) print line, lines[line] }'
+                fi
+            else
+                echo "[ ERROR ] '$1' isn't a lan host under this device."
+            fi
+        fi
+    fi
+}
+
+__main__ $*
+
+exit 0;

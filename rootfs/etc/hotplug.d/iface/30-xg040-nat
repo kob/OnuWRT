@@ -1,0 +1,22 @@
+#!/bin/sh
+# ============================================================================
+# WAN ifup / ifupdate 时重放规则
+# ============================================================================
+# 为什么需要它：S21xg040-nat 跑的时候 PPPoE 往往还没拨上，
+#   __wd（默认路由 dev）只能回落 pppoe-wan；等 WAN 真正 ifup 后这里再跑一次。
+#
+# [z84b 2026-11-06] 引擎门控：
+#   engine=xg  → 重新探测默认路由设备并重放 XG 规则
+#   engine=fw3 → 只清厂商劫持链，绝不重建 XG_* 链。
+#     否则 PPPoE 重连时会把 XG 链加回来，变回双轨（★600 遗留项）。
+
+[ "$ACTION" = ifup -o "$ACTION" = ifupdate ] || exit 0
+[ -x /usr/bin/xg040-nat-apply ] || exit 0
+
+if [ "$(uci -q get xg040-net.fw.engine 2>/dev/null)" = "fw3" ]; then
+	[ -x /usr/bin/xg040-vendor-clean ] && /usr/bin/xg040-vendor-clean
+	exit 0
+fi
+
+/usr/bin/xg040-nat-apply
+exit 0

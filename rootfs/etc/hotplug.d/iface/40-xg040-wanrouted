@@ -1,0 +1,9 @@
+#!/bin/sh
+# ★553 routed WAN 加速触发点：接口 ifup（拨号成功）时，检查其引用的 pon_* VOPI
+# 是否 routed 型，bridge 型则就地转换（转换断会话一次，netifd 自动重拨）。
+# 全部逻辑在 xg040-ctl wanrouted_ensure → vlan_dev_ensure_routed（用法推导 /
+# 桥成员保护 / wan_index 分配 / 落盘）。本文件只是入口，无配置。
+[ "$ACTION" = ifup ] || exit 0
+[ -n "$INTERFACE" ] || exit 0
+/usr/bin/xg040-ctl wanrouted_ensure "$INTERFACE" 2>&1 | logger -t xg040-wanrouted
+exit 0

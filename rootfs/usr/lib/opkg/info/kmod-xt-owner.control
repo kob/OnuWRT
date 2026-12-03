@@ -1,0 +1,6 @@
+Package: kmod-xt-owner
+Version: 5.4.255-1
+Depends: kernel (= 5.4.255-1-504625800979b1452854aeaa7066b8d7)
+Architecture: aarch64_cortex-a53
+Installed-Size: 6496
+Description:  XG040 vendor kernel (5.4.55) netfilter modules: owner match

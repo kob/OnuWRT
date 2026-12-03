@@ -1,0 +1,38 @@
+#!/bin/sh
+# /sbin/mount.ntfs -- fstools(block) 外部挂载助手
+#
+# 背景：本固件内核自带 ntfs3（/proc/filesystems 含 ntfs3），但没有老式 ntfs
+#       内核驱动、也没有 ntfs-3g 提供的 mount.ntfs。fstools 2021-01-04 不识
+#       ntfs3：blkid 报 TYPE=ntfs 时只试内核 mount("ntfs") -> ENODEV，随后固定
+#       回退 /sbin/mount.ntfs，缺失即报 "No mount.ntfs utility available" 并
+#       挂载失败，表现为 NTFS U 盘插入后不自动挂载。
+# 作用：把该回退调用映射到内核 ntfs3，实现 NTFS U 盘自动挂载（开机 + 热插拔）。
+# 调用约定：mount.ntfs <source> <target>   或   mount.ntfs -o <opts> <source> <target>
+# 注：vfat/exfat/ext4 等由内核直接挂载，不需要本助手。
+
+DEV=""
+DIR=""
+OPTS=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-o)  OPTS="$2"; shift 2 ;;
+		-o*) OPTS="${1#-o}"; shift ;;
+		-t)  shift 2 ;;
+		-*)  shift ;;
+		*)
+			if [ -z "$DEV" ]; then
+				DEV="$1"
+			elif [ -z "$DIR" ]; then
+				DIR="$1"
+			fi
+			shift ;;
+	esac
+done
+
+case "$OPTS" in
+	*iocharset*) : ;;
+	"") OPTS="rw,iocharset=utf8" ;;
+	*)  OPTS="$OPTS,iocharset=utf8" ;;
+esac
+
+exec /bin/mount -t ntfs3 -o "$OPTS" "$DEV" "$DIR"

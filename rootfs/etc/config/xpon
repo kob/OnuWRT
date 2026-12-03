@@ -1,0 +1,6 @@
+# xpon —— PON 业务 VLAN 的人工兜底（优先级最高）
+# xpon-vlan-bridge 启动时读 xpon.vlan.wan_vid：
+#   非空 → 直接用它建口，不再走 datamodel 探测，也就不会触发"回退取最小 VID"兜底。
+# ⚠ 值必须与实际 OLT 下发的 INTERNET VLAN 一致；换局点/换机器要改这里。
+config vlan "vlan"
+	option wan_vid ""

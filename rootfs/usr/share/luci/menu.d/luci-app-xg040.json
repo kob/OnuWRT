@@ -1,0 +1,63 @@
+{
+	"admin/xg040": {
+		"title": "ONU 设置",
+		"order": 60,
+		"action": {
+			"type": "firstchild",
+			"preferred": "status",
+			"recurse": true
+		},
+		"depends": {
+			"acl": [ "luci-app-xg040" ]
+		}
+	},
+
+	"admin/xg040/status": {
+		"title": "状态总览",
+		"order": 10,
+		"action": { "type": "view", "path": "xg040/status" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	},
+	"admin/xg040/auth": {
+		"title": "认证设置",
+		"order": 15,
+		"action": { "type": "view", "path": "xg040/auth" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	},
+	"admin/xg040/vlanif": {
+		"title": "pon-vlan设置",
+		"order": 16,
+		"action": { "type": "view", "path": "xg040/vlanif" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	},
+	"admin/xg040/iptv": {
+		"title": "IPTV 组播",
+		"order": 18,
+		"action": { "type": "view", "path": "xg040/iptv" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	},
+	"admin/xg040/voice": {
+		"title": "语音 VoIP",
+		"order": 27,
+		"action": { "type": "view", "path": "xg040/voice" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	},
+	"admin/xg040/bosa": {
+		"title": "BOSA 校准",
+		"order": 42,
+		"action": { "type": "view", "path": "xg040/bosa" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	},
+	"admin/xg040/ri": {
+		"title": "RI 身份配置",
+		"order": 44,
+		"action": { "type": "view", "path": "xg040/ri" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	},
+	"admin/xg040/debug": {
+		"title": "调试诊断",
+		"order": 55,
+		"action": { "type": "view", "path": "xg040/debug" },
+		"depends": { "acl": [ "luci-app-xg040" ] }
+	}
+}

@@ -1,0 +1,19 @@
+#!/bin/sh
+# tf(EN7581) 内核不为以太网类接口生成 IPv6 link-local 地址。
+# 后果：odhcpd 发 RA / 回 DHCPv6 时没有合法的 link-local 源地址，
+#       全部 sendto() 失败 (Invalid argument)，RA lifetime 只能给 0，
+#       LAN 主机拿不到 IPv6。
+# 这里在 lan 起来后手工补一个固定的 link-local 地址。
+# 已存在时 ip 会返回 File exists，被 2>/dev/null 吞掉且不触发 reload。
+
+[ "$ACTION" = "ifup" -o "$ACTION" = "ifupdate" ] || exit 0
+[ "$INTERFACE" = "lan" ] || exit 0
+
+DEV="${DEVICE:-br-lan}"
+
+if ip -6 addr add fe80::1/64 dev "$DEV" 2>/dev/null; then
+	logger -t ipv6-ll "added link-local fe80::1/64 on $DEV"
+	/etc/init.d/odhcpd reload >/dev/null 2>&1
+fi
+
+exit 0

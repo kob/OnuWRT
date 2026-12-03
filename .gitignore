@@ -5,3 +5,10 @@ tmp/
 __pycache__/
 *.pyc
 .DS_Store
+rootfs/etc/mtab
+rootfs/etc/resolv.conf
+rootfs/etc/TZ
+rootfs/dev/*
+rootfs/proc/*
+rootfs/sys/*
+rootfs/tmp/*

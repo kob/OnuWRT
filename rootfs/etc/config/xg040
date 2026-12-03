@@ -1,0 +1,44 @@
+# xg040 —— 业务 VLAN 持久化节（运行时由 `xg040-ctl vlan_hot <vid> <pbit> <idx>` 落盘）
+# 开机由 /etc/init.d/vlanif-restore（S96）读取本文件的 vlan 节，重建缺失的
+# pon_<vid>_<pbit>_<idx> 设备（★z52：上层网络接口一律在 Network 页手动创建）。
+# ★565（2026-11-05 真机 z83 实证）手动 VLAN 模式口径更正：
+#   「删除 OMCI/OLT 下发的 pon_* 口」不成立 —— 删口致 ONU 与 OLT 的 VLAN 配置
+#   状态不一致，omciMgr/evtmgr 处理删口事件崩溃，OLT 超时 deactivate，
+#   注册 O5-O2 不停跳；OMCI 模板口改为**共存忽略**（不承载业务即无害）。
+#   S17 xg040-vlan-manual 常驻轮询服务已退役；vlan_purge 只盘点不删。
+#   业务 VLAN 仍由用户在 pon-vlan 页手动建（落本文件 vlan 节），veip0 出现时
+#   由 /etc/hotplug.d/net/30-xg040-veip0-restore 自动补建；wan 骑乘后由
+#   xg040-ctl wanrouted_ensure 自动 routed 化（★561）。
+#   保持出厂「初始化无 pon-vlan」形态；在 LuCI「pon-vlan 设置」页新建，
+#   页面写的也是本文件。
+#   [2026-09-25 更正] z32 曾预置一条随交付包（xg040-iptv-mcastfix-20260924.zip）带进来的
+#   `v_1025_0_1`（真机 EPON 局点实测下发值）。该包 README 自己写着「按用户要求保持空默认」，
+#   预置它违背了本文件的「不预置」原则，且换局点即为错误值 ⇒ 已删除。
+#   [2026-09-25 二次更正 z35] 同一批漏网的还有 biz_vlan 3779 / biz_pbit 5（同出处、同性质
+#   的局点值，铁律 131）⇒ 一并清空；br-iptv-up.sh 的内建回落 3779/5 同步删除，留空时拒绝建桥。
+# ---- IPTV / 组播全局参数（2026-09-23 从脚本固定值搬到 uci，便于换机 / 换 OLT 移植）----
+# 消费方：
+#   /usr/bin/br-iptv-up.sh        -> biz_vlan / biz_pbit / br / br_addr / br_with_ip / lan_if
+#   /usr/bin/xpon-iptv-sync       -> mcast_vlan / mcast_parent
+#   /etc/init.d/mcastfix          -> 见 /etc/config/mcastfix 的 igmpversion / is_querier
+# 留空 = 删除该 option -> 脚本回落到内建默认（见各脚本头部注释）。
+# 页面上改：LuCI -> PON 原厂链 -> IPTV 组播 -> 「全局参数（UCI 落盘）」。
+# z18 新增（由 xg040-ctl iptv_bridge 自动维护，勿手改）：
+#   lan_base_ports = br-lan 的基线口清单（首次 iptv_bridge sync 时快照）。
+#     业务节选「接口绑定」(lan_bind=strip) 时，对应 LAN 口会从 br-lan 摘掉；
+#     撤销时按本基线还回 —— 故这是「剥离可逆」的唯一依据。
+config iptv 'main'
+	# ★565 manual_vlan 开关已无消费方（S17 退役，OMCI 口共存忽略）—— 留作
+	#   口径占位，'1' = 出厂默认；改这里不会再有删除动作。
+	option manual_vlan '1'
+	# ★ z35（铁律 131）：biz_vlan/biz_pbit 出厂**留空**（局点值 3779/5 已删）——
+	#   br-iptv-up.sh 留空时拒绝建桥并提示；实际值接 OLT 后在 IPTV 页填写。
+	#   mcast_vlan 50 为用户定案保留的组播默认（§273），非局点业务值。
+	option biz_vlan ''
+	option biz_pbit ''
+	option mcast_vlan '50'
+	option mcast_parent 'veip0'
+	option br 'br-iptv'
+	option br_addr '10.255.255.1/24'
+	option br_with_ip '1'
+	option lan_if 'eth0'

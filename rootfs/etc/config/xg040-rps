@@ -1,0 +1,26 @@
+# xg040-rps —— 收包软中断(RPS/RFS)多核打散
+#
+# 背景(2026-10-07 实测): EN7581 是 4×A53, 硬件中断亲和性已经是 4 核
+#   (/proc/irq/131/smp_affinity = f), 物理收包本来就在并行。
+#   但所有网卡 rx-0 的 rps_cpus 均为 0(RPS 全关) ⇒ NET_RX 软中断只在 CPU0 跑,
+#   用户态 Go 程序(Xray 等)的加解密跟着 goroutine 一起挤在同一个核上打转。
+#   同机 crypto 实测 4 核线性(单核 6.8 MB/s → 4 核 26.5 MB/s, 3.9x)。
+#
+# 本文件只是**默认值来源**。改这里即改开机行为;
+# 也可临时用 /etc/init.d/xg040-rps stop / start 覆盖(不写回本文件)。
+#
+# 改完需 /etc/init.d/xg040-rps restart 生效。
+# 看当前生效值: /etc/init.d/xg040-rps show
+
+config rps 'main'
+	# 总开关。0 = 不开 RPS(还原 rps_cpus=0), 1 = 开
+	# [2026-10-24] 严格按 TF：TF 原版全树不碰 rps_cpus/rps_enable => 默认 0
+	option enabled '0'
+
+	# 每核软中断配额(单位: 个包)。太小会丢包, 16384 是内核常见默认值。
+	option rps_flow_cnt '16384'
+
+	# 目标 CPU 掩码。留空 = 按实际 nproc 自动生成(本机 4 核 => 0000000f)。
+	# ⚠ 内核要求固定 32 位十六进制: '0000000f' 有效, 'ffff' 会被内核拒绝。
+	# 想只压 2 核可显式写 '00000003'; 想关掉单核瓶颈务必确认覆盖全部核。
+	#option rps_cpus '0000000f'

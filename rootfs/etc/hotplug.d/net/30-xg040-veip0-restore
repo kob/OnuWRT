@@ -1,0 +1,11 @@
+#!/bin/sh
+# ★565 (2026-11-05) veip0 出现 → 自动补建 uci 声明的 pon_* 口。
+#   修「设备缺失」缺口: vlanif_restore(S96) 只在开机跑, 用户 web 建口若撞上
+#   PON 未注册窗口(O1-O5 之间 veip0 不存在), 口建不出来, 且之后没有任何
+#   「注册成功后补建」机制 —— 只能等 reboot。此钩子在 OMCI 注册建出 veip0
+#   的那一刻(add 事件)后台跑 vlanif_restore, 重训/重启后同样自愈。
+#   ⚠ 后台执行: hotplug 队列不能等 restore 内部的等待/重试逻辑。
+#   ⚠ 只认 add + veip0: pon_*/voip0 等其它 netdev 事件不触发。
+[ "$ACTION" = "add" ] && [ "$INTERFACE" = "veip0" ] || exit 0
+( sleep 2; /usr/bin/xg040-ctl vlanif_restore 60 ) >/dev/null 2>&1 &
+exit 0

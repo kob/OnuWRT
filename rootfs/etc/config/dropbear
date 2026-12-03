@@ -1,0 +1,19 @@
+# dropbear —— SSH 服务
+#
+# ★ 2026-10-07: **删除了 `option Interface 'lan'`**
+#   原来这里写死 `option Interface 'lan'`, 但本机 LAN 网段是 192.168.202.1
+#   (用户自改), 而 dropbear 的 "lan" 绑定依赖 uci network.lan 的 device 匹配;
+#   一旦 lan 接口名/网段变化、或用户把 ssh 放到别的接口上, 就连不上。
+#   ⇒ 按"默认值写在配置文件、脚本不替用户改设置"的原则:
+#     **不写 Interface = 未指定 = 监听所有接口**, 这是 LuCI 的标准语义。
+#   用户若要限制接口, 在 LuCI 界面里自己选, 不靠固件硬编码。
+#
+#   ⚠ 不要在此处加"开机强制纠正"的守护逻辑 —— 那会覆盖用户手动指定的值。
+#     如需提醒, 用只读 logger 即可(参见 xg040-lan-ip-guard 的 _dropbear_hint)。
+
+config dropbear
+	option PasswordAuth 'on'
+	option RootPasswordAuth 'on'
+	option Port         '22'
+#	option Interface     'lan'      ← 故意留空(未指定) = 监听所有接口
+#	option BannerFile   '/etc/banner'

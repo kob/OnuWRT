@@ -1,0 +1,3 @@
+#!/bin/sh
+omcli parser redirect `tty`
+omcli omciMgr redirect `tty`

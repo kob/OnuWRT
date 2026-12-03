@@ -1,0 +1,11 @@
+Package: kmod-ppp
+Version: 5.4.255-1
+Depends: kernel (=5.4.255-1-504625800979b1452854aeaa7066b8d7), kmod-lib-crc-ccitt, kmod-slhc
+Source: package/kernel/linux
+SourceName: kmod-ppp
+License: GPL-2.0
+Section: kernel
+SourceDateEpoch: 1685435136
+Architecture: aarch64_cortex-a53
+Installed-Size: 32640
+Description:  Kernel modules for PPP support

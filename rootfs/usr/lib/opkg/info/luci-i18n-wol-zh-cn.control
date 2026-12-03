@@ -1,0 +1,10 @@
+Package: luci-i18n-wol-zh-cn
+Version: git-23.058.14609-a2350ac
+Depends: libc, luci-app-wol
+Source: feeds/luci/applications/luci-app-wol
+SourceName: luci-i18n-wol-zh-cn
+Section: luci
+SourceDateEpoch: 1677470609
+Architecture: all
+Installed-Size: 964
+Description:  Translation for luci-app-wol - 简体中文 (Chinese Simplified)

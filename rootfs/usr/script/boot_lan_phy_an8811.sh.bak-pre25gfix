@@ -1,0 +1,32 @@
+#!/bin/sh
+
+TCSUPPORT_ETHER_8811=$1
+TCSUPPORT_CPU_EN7581=$2
+
+if [ "$TCSUPPORT_ETHER_8811" != "" ]; then
+    echo "an8811 start"
+    if [ "$TCSUPPORT_CPU_EN7581" != "" ]; then
+        cat /proc/tc3162/chip_id | while read line
+    do
+        if [ "$line" != "55" ]; then
+            echo "7581 reset 8811"
+            echo active 31 0 > /proc/tc3162/gpio_output
+            sleep 0.01
+            echo active 31 1 > /proc/tc3162/gpio_output
+        fi
+    done
+    fi
+
+    echo "check if dts of mdio-bus exist"
+    if [ ! -d "/proc/device-tree/mdio-bus/" ]; then
+        echo "Error! please check the device tree file, whether mdio-bus is added"
+    fi
+
+    echo "insmode mdio_arht.ko"
+    insmod /lib/modules/mdio_arht.ko
+
+    echo "insmod 8811_bbu_api.ko"
+    insmod /lib/modules/air_en8811h.ko
+	insmod /lib/modules/8811_bbu_api.ko
+    echo "an8811 end"
+fi

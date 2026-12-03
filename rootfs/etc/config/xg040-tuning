@@ -1,0 +1,10 @@
+# xg040-tuning — 原厂 BMT 吞吐脚本（bmt_throughput.sh）的加速配置
+# [2026-10-24] 严格按 TF：默认 enabled=0 —— BMT 调优是原厂**测试脚本**
+#   (bmt_throughput.sh)，不属于启动流程。三项参数保留，需要时改 1 即可。
+# 注意：原厂测试模式里那段 kill 服务（sysmon/appmgr/dropbear/pppoedial ...）
+#       未照搬——那会直接断网断管理，且与加速无关。
+config tuning 'main'
+	option enabled '0'
+	option irq_affinity '1'
+	option dstq '1'
+	option gdma_regs '1'

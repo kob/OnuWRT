@@ -1,0 +1,32 @@
+{
+	"luci-app-xg040-net": {
+		"description": "Grant access to XG040 network security (firewall / portmap / ports / UPnP)",
+		"read": {
+			"ubus": {
+				"luci.xg040net": [
+					"getOverview",
+					"getPortmap",
+					"getPorts",
+					"getUpnp",
+					"getRules"
+				]
+			},
+			"uci": [ "xg040-net" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.xg040net": [
+					"apply",
+					"setFw",
+					"setEngine",
+					"addPortmap",
+					"setPortmap",
+					"delPortmap",
+					"setPort",
+					"setUpnp"
+				]
+			},
+			"uci": [ "xg040-net" ]
+		}
+	}
+}

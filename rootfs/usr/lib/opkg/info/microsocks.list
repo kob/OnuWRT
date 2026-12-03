@@ -1,0 +1,8 @@
+/etc
+/etc/config
+/etc/config/microsocks
+/etc/init.d
+/etc/init.d/microsocks
+/usr
+/usr/bin
+/usr/bin/microsocks

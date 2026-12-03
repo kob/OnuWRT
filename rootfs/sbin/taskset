@@ -1,0 +1,38 @@
+#!/bin/sh
+# taskset shim —— immortal 的 busybox 没有 taskset applet，三个 PATH 目录也没有该二进制。
+#
+# 为什么必须有它：
+#   原厂多处用 `taskset <mask> <cmd>` 拉起进程，taskset 不存在时整行退出 127，
+#   命令根本不执行：
+#     - /usr/etc/init.d/rcS:178  taskset 0x7 tcwdog -t 1 /dev/watchdog &
+#     - /sbin/cfgmgr（二进制内部）taskset `cat /usr/preconfig/omci_cpu.cfg` /sbin/omciMgr
+#       -> omciMgr 起不来 -> PON 注册不了、LOID 送不到 OLT
+#     - /usr/script/cpupolicy.sh、xg040-cvp.sh（后者已有 command -v 降级）
+#
+# 绑核只是时延优化，不是功能前提 —— 所以这里丢掉亲和参数，直接 exec 原命令。
+# 若将来 busybox 编入 taskset 或装了 util-linux，本文件被真件覆盖即可（同名在 /sbin）。
+#
+# 用法兼容:
+#   taskset 0x7 cmd args...      # 位置掩码
+#   taskset -c 0-3 cmd args...   # -c 后跟列表
+#   taskset -p mask pid          # -p 查询/设置（本 shim 无法真正设置，吃掉后无命令可跑）
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		# 选项
+		-a|--all-tasks|-p|--pid|--help|-V|--version) shift; continue ;;
+		-c|--cpu-list) shift; continue ;;
+		# 掩码 / CPU 列表：纯数字、0x 开头、含 - 或 , 的列表
+		[0-9]*|0x[0-9a-fA-F]*|*[-,]*) shift; continue ;;
+		# 其余选项
+		-*) shift; continue ;;
+	esac
+	break
+done
+
+if [ $# -eq 0 ]; then
+	# 只有掩码没有命令（taskset -p 的语义），没法执行，成功退出避免调用方误判
+	exit 0
+fi
+
+exec "$@"

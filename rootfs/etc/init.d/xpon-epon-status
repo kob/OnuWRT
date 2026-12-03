@@ -1,0 +1,23 @@
+#!/bin/sh /etc/rc.common
+# [2026-09-19] EPON 注册状态刷新守护 (procd 托管)
+#
+# 为什么要 procd: 之前用 nohup 后台拉起, ssh 会话结束时进程被清理 -> 守护活不下来
+#   (实测: pid 写入成功但 ps 立刻查不到)。procd 托管不受会话影响, 且崩溃自动 respawn。
+#
+# 产出 /tmp/epon_reg_auth_status —— xg040-ctl status 的 "MPCP:" 一行读它。
+# MPCP 真值: 写 /proc/tc3162/tcci_cmd <- "epon statistic", 驱动打
+#   "llidN sw mpcp state: M" 到内核日志, M=8 = REGISTERED。
+#   (ct_getPonStat / ponmgr epon get llid 在 EPON 下均不可信: 前者恒 Unregistered
+#    假阴性, 后者无参 Segfault。)
+START=95
+STOP=10
+USE_PROCD=1
+
+start_service() {
+    procd_open_instance
+    procd_set_param command /usr/bin/xpon-epon-status.sh 60
+    procd_set_param respawn 3600 5 0
+    procd_set_param stdout 0
+    procd_set_param stderr 0
+    procd_close_instance
+}

@@ -1,0 +1,22 @@
+#!/bin/sh
+# 50-xg040-upnp —— WAN 口 ifup 时重启 miniupnpd
+#
+# 为什么不用上游那份：上游 /etc/hotplug.d/iface/50-miniupnpd 引用
+#   `fw3 -q zone` 与 /lib/functions/service.sh，本固件 fw3 已停用，取不到 zone。
+#   这里只按"设备是否就是 WAN 出口"判断。
+#
+# 只在 ifup 重启（ifupdate 频繁触发，重启会丢现有 UPnP 映射）。
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ "$(uci -q get xg040-net.upnp.enabled 2>/dev/null)" = "1" ] || exit 0
+[ -x /etc/init.d/miniupnpd ] || exit 0
+
+__wd=$(uci -q get xg040-net.upnp.wan 2>/dev/null)
+if [ -z "$__wd" ]; then
+	__wd=$(ip -4 route show default 2>/dev/null | sed -n 's/.*dev \([^ ]*\).*/\1/p' | head -1)
+	case "$__wd" in ''|zt*) __wd=pppoe-wan ;; esac
+fi
+
+[ "$DEVICE" = "$__wd" ] || [ "$INTERFACE" = "wan" ] || exit 0
+
+/etc/init.d/miniupnpd restart

@@ -1,0 +1,14 @@
+Package: nping
+Version: 7.80-3
+Depends: libc, libpcap1, libpthread, libstdcpp6
+Source: feeds/packages/net/nmap
+SourceName: nping
+License: GPL-2.0-only
+LicenseFiles: COPYING
+Section: net
+SourceDateEpoch: 1614187565
+CPE-ID: cpe:/a:nmap:nmap
+Maintainer: Nuno Goncalves <nunojpg@gmail.com>
+Architecture: aarch64_cortex-a53
+Installed-Size: 172646
+Description:  Network packet generation tool / ping utility

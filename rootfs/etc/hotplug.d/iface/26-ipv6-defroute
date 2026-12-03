@@ -1,0 +1,26 @@
+#!/bin/sh
+# netifd 给 wan_6 装的 IPv6 默认路由是「源地址约束」形式
+# (default from <PD前缀> via <gw>)，本内核没有 CONFIG_IPV6_SUBTREES，
+# 这条路由进不了主表 → ip -6 route 里看不到 default → 盒子与 LAN 主机
+# 都无法 IPv6 出网（有地址、ping6 报 Invalid argument）。
+# 这里在 wan_6 起来后补一条不带 source 约束的默认路由。
+
+[ "$ACTION" = "ifup" -o "$ACTION" = "ifupdate" ] || exit 0
+[ "$INTERFACE" = "wan_6" ] || exit 0
+
+DEV="${DEVICE:-pppoe-wan}"
+
+GW=""
+if command -v jsonfilter >/dev/null 2>&1; then
+	GW=$(ifstatus wan_6 2>/dev/null | jsonfilter -e '@.route[@.mask=0].nexthop' 2>/dev/null | head -1)
+fi
+[ -n "$GW" ] || GW=$(ip -6 route show dev "$DEV" 2>/dev/null |
+	awk '$1 ~ /^fe80::/ && $0 !~ /proto kernel/ {print $1; exit}')
+
+[ -n "$GW" ] || exit 0
+
+if ip -6 route replace default via "$GW" dev "$DEV" 2>/dev/null; then
+	logger -t ipv6-defroute "default via $GW dev $DEV"
+fi
+
+exit 0

@@ -1,0 +1,4 @@
+/lib/modules/5.4.55/xt_comment.ko
+/etc/modules.d/ipt-core
+/lib/modules/5.4.55/iptable_filter.ko
+/lib/modules/5.4.55/ipt_REJECT.ko

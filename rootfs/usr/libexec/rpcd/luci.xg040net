@@ -1,0 +1,567 @@
+#!/usr/bin/env lua
+--
+-- rpcd 插件: luci.xg040net —— 网络安全（防火墙 / 端口映射 / 端口开关 / UPnP）后端
+--
+-- 协议（与 rpcd 官方 lua 插件一致）:
+--   luci.xg040net list          -> 输出 { method = { args } }
+--   luci.xg040net call <method> -> 从 stdin 读 JSON 参数 -> 输出 JSON 结果
+--
+-- 数据真源:
+--   /etc/config/xg040-net          —— 全部配置（fw / upnp / port / portmap 段）
+--   /usr/bin/xg040-fwrules        —— XG 规则集，由 /usr/bin/xg040-nat-apply 执行
+--   /usr/bin/xg040-portctl         —— LAN 口开关
+--   /var/upnp.leases               —— miniupnpd 的当前映射
+--
+-- ⚠️ 安全: 所有写方法只接受结构化字段并逐项校验，不拼裸命令；
+--    section 名限定 [A-Za-z0-9_]，IP/端口做范围校验，proto 只认 tcp/udp。
+--    真正的命令执行只发生在 /usr/bin/xg040-nat-apply / setEngine（固定路径）。
+--    /etc/firewall.user 已还原官方纯注释，本插件不再读写它。
+--
+
+local json = require "luci.jsonc"
+
+local FWRULES = "/usr/bin/xg040-fwrules"
+local FW3INIT = "/etc/init.d/firewall"
+local CTL     = "/usr/bin/xg040-portctl"
+local APPLY   = "/usr/bin/xg040-nat-apply"
+local CFG     = "xg040-net"
+
+----------------------------------------------------------------------
+-- 工具
+----------------------------------------------------------------------
+local function q(s)
+	s = tostring(s or "")
+	return "'" .. s:gsub("'", "'\\''") .. "'"
+end
+
+local function sh(cmd)
+	local f = io.popen(cmd .. " 2>/dev/null")
+	if not f then return "" end
+	local out = f:read("*a") or ""
+	f:close()
+	return out
+end
+
+local function trim(s)
+	return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function uget(k)
+	return trim(sh("uci -q get " .. k))
+end
+
+local function uset(k, v)
+	sh("uci -q set " .. k .. "=" .. q(v))
+end
+
+local function ucommit()
+	sh("uci -q commit " .. CFG)
+end
+
+-- 列出某类型的全部 section 名
+-- ⚠ 不能用 line:match("^" .. CFG .. "%....")：CFG = "xg040-net" 里的 `-` 在 Lua
+--   pattern 里是"懒惰重复"魔法字符，会把匹配搞坏。这里改成纯前缀比较。
+local function usections(stype)
+	local t = {}
+	local prefix = CFG .. "."
+	for line in sh("uci -q show " .. CFG):gmatch("[^\n]+") do
+		if line:sub(1, #prefix) == prefix then
+			local s, ty = line:sub(#prefix + 1):match("^([%w_]+)=([%w_]+)$")
+			if s and ty == stype then t[#t + 1] = s end
+		end
+	end
+	table.sort(t)
+	return t
+end
+
+local function is_port(v)
+	local n = tonumber(v)
+	return n and n >= 1 and n <= 65535 and tostring(math.floor(n)) == tostring(n)
+end
+
+local function is_ipv4(v)
+	if type(v) ~= "string" then return false end
+	local a, b, c, d = v:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+	if not a then return false end
+	for _, x in ipairs({ a, b, c, d }) do
+		local n = tonumber(x)
+		if not n or n > 255 then return false end
+	end
+	return true
+end
+
+local function valid_section(s)
+	return type(s) == "string" and s:match("^[A-Za-z0-9_]+$") ~= nil
+end
+
+-- 出口设备（与 xg040-fwrules 口径一致）
+local function wan_dev()
+	local w = uget(CFG .. ".upnp.wan")
+	if w == "" then
+		w = trim(sh("ip -4 route show default | sed -n 's/.*dev \\([^ ]*\\).*/\\1/p' | head -1"))
+		if w == "" or w:match("^zt") then w = "pppoe-wan" end
+	end
+	return w
+end
+
+
+-- 当前引擎：xg（默认 XG 自研链）/ fw3（OpenWrt 原生 firewall3）
+local function fw_engine()
+	local e = uget(CFG .. ".fw.engine")
+	if e == "fw3" then return "fw3" end
+	return "xg"
+end
+local function fw_enabled()
+	return uget(CFG .. ".fw.enabled") == "1"
+end
+
+local function upnp_enabled()
+	return uget(CFG .. ".upnp.enabled") == "1"
+end
+
+-- 规则条数（不含链声明行 -N）
+local function chain_count(tbl, chain)
+	local n = 0
+	for line in sh("iptables -t " .. tbl .. " -S " .. chain):gmatch("[^\n]+") do
+		if line:match("^%-A ") then n = n + 1 end
+	end
+	return n
+end
+
+-- 二层规则条数：ebtables -t X -L 每个链头一行 "Bridge chain: NAME, entries: N, policy: ..."
+local function ebt_total(tbl)
+	local n = 0
+	for c in sh("ebtables -t " .. tbl .. " -L"):gmatch("entries:%s*(%d+)") do
+		n = n + (tonumber(c) or 0)
+	end
+	return n
+end
+
+-- ebtables 是否可用：用户态在 + 内核 ebtables.ko 已加载（/proc 条目由 ebtables.ko 创建）
+local function ebt_ready()
+	if trim(sh("command -v ebtables")) == "" then return false end
+	return io.open("/proc/net/ebtables_names", "r") ~= nil
+end
+
+-- 厂商 cfgmgr 下发的链（2026-10-25 起 cfgmgr 已按 V120 原厂形态恢复下发，
+-- 与本页 XG_IN / XG_FW 那套并存、互不影响）
+local VENDOR_CHAINS = {
+	{ tbl = "filter", chain = "INPUT_APP_PORT",       label = "应用端口" },
+	{ tbl = "filter", chain = "INPUT_FIREWALL_LEVEL", label = "防火墙等级" },
+}
+
+local function vendor_counts()
+	local out = {}
+	for _, c in ipairs(VENDOR_CHAINS) do
+		out[#out + 1] = {
+			chain = c.chain, label = c.label,
+			count = chain_count(c.tbl, c.chain)
+		}
+	end
+	return out
+end
+
+-- 门户劫持（80/443 → 本机 8080）残留条数：本固件已在 cfgmgr 侧中和，正常应为 0。
+-- 一旦非 0，说明 thttpd 已禁但劫持规则还在 ⇒ 网页会被打到无监听的 8080。
+local function portal_hijack_count()
+	local n = 0
+	for line in sh("iptables -t nat -S PREROUTING"):gmatch("[^\n]+") do
+		if line:find("REDIRECT_FIRST_HTTP", 1, true)
+			or line:find("PREROUTING_HOSTDROP", 1, true)
+			or line:find(":8080", 1, true) then
+			n = n + 1
+		end
+	end
+	for line in sh("ip6tables -t nat -S PREROUTING"):gmatch("[^\n]+") do
+		if line:find(":8080", 1, true) then n = n + 1 end
+	end
+	return n
+end
+
+----------------------------------------------------------------------
+-- 读方法
+----------------------------------------------------------------------
+
+-- 概览：开关状态 + 计数 + WAN 出口
+local function getOverview()
+	local ports = {}
+	for line in sh(CTL .. " status"):gmatch("[^\n]+") do
+		local s, dev, st, en = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)$")
+		if s then
+			ports[#ports + 1] = { section = s, device = dev, state = st, enabled = (en == "1") }
+		end
+	end
+
+	local pm = 0
+	for _, s in ipairs(usections("portmap")) do
+		if uget(CFG .. "." .. s .. ".enabled") ~= "0" then pm = pm + 1 end
+	end
+
+	return {
+		wan          = wan_dev(),
+		fw_engine    = fw_engine(),
+		fw_enabled   = fw_enabled(),
+		fw_forward   = chain_count("filter", "XG_FW"),
+		fw_input     = chain_count("filter", "XG_IN"),
+		nat_count    = chain_count("nat", "XG_DNAT"),
+		upnp_enabled = upnp_enabled(),
+		upnp_running = trim(sh("pidof miniupnpd")) ~= "",
+		pm_count     = pm,
+		ports        = ports,
+		-- 2026-10-25 起：cfgmgr 恢复原厂形态下发 + ebtables 用户态/内核侧补齐
+		ebt_ready    = ebt_ready(),
+		ebt_filter   = ebt_total("filter"),
+		ebt_nat      = ebt_total("nat"),
+		ebt_broute   = ebt_total("broute"),
+		vendor       = vendor_counts(),
+		portal_hijack = portal_hijack_count()
+	}
+end
+
+-- 端口映射列表
+local function getPortmap()
+	local items = {}
+	for _, s in ipairs(usections("portmap")) do
+		local p = CFG .. "." .. s .. "."
+		items[#items + 1] = {
+			section  = s,
+			name     = uget(p .. "name"),
+			proto    = uget(p .. "proto"),
+			ext_port = uget(p .. "ext_port"),
+			int_ip   = uget(p .. "int_ip"),
+			int_port = uget(p .. "int_port"),
+			enabled  = (uget(p .. "enabled") ~= "0")
+		}
+	end
+	return { items = items }
+end
+
+-- LAN 口状态
+local function getPorts()
+	local items = {}
+	for line in sh(CTL .. " status"):gmatch("[^\n]+") do
+		local s, dev, st, en = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)$")
+		if s then
+			local spd = trim(sh("cat /sys/class/net/" .. dev .. "/speed"))
+			items[#items + 1] = {
+				section = s, device = dev, state = st,
+				enabled = (en == "1"), speed = spd
+			}
+		end
+	end
+	return { items = items }
+end
+
+-- UPnP 配置 + 运行状态 + 当前映射
+local function getUpnp()
+	local p = CFG .. ".upnp."
+	local leases = {}
+	for line in sh("cat /var/upnp.leases"):gmatch("[^\n]+") do
+		-- 格式: PROTO:ext_port:int_ip:int_port:desc:timestamp:duration
+		local proto, ep, ip, ipt, desc = line:match("^(%a+):(%d+):([%d%.]+):(%d+):(.-):%d+:%d+$")
+		if proto then
+			leases[#leases + 1] = {
+				proto = proto:lower(), ext_port = ep, int_ip = ip,
+				int_port = ipt, desc = desc
+			}
+		end
+	end
+	return {
+		enabled  = upnp_enabled(),
+		port     = uget(p .. "port"),
+		download = uget(p .. "download"),
+		upload   = uget(p .. "upload"),
+		secure   = (uget(p .. "secure") ~= "0"),
+		lan      = uget(p .. "lan"),
+		wan      = wan_dev(),
+		running  = trim(sh("pidof miniupnpd")) ~= "",
+		leases   = leases
+	}
+end
+
+-- 规则 dump（给"规则查看"页）
+local function getRules()
+	local out = {}
+	out[#out + 1] = "===== filter / XG_IN ====="
+	out[#out + 1] = sh("iptables -t filter -nvL XG_IN --line-numbers")
+	out[#out + 1] = "===== filter / XG_FW ====="
+	out[#out + 1] = sh("iptables -t filter -nvL XG_FW --line-numbers")
+	out[#out + 1] = "===== filter / FORWARD (根链) ====="
+	out[#out + 1] = sh("iptables -t filter -nvL FORWARD --line-numbers")
+	out[#out + 1] = "===== nat / XG_DNAT ====="
+	out[#out + 1] = sh("iptables -t nat -nvL XG_DNAT --line-numbers")
+	out[#out + 1] = "===== nat / POSTROUTING ====="
+	out[#out + 1] = sh("iptables -t nat -nvL POSTROUTING --line-numbers")
+	out[#out + 1] = "===== mangle / FORWARD ====="
+	out[#out + 1] = sh("iptables -t mangle -nvL FORWARD --line-numbers")
+	out[#out + 1] = "===== nat / MINIUPNPD ====="
+	out[#out + 1] = sh("iptables -t nat -nvL MINIUPNPD --line-numbers")
+	-- 2026-10-25：cfgmgr 恢复原厂下发（厂商链）+ ebtables 二层三张表
+	out[#out + 1] = "===== filter / INPUT_APP_PORT（厂商 cfgmgr） ====="
+	out[#out + 1] = sh("iptables -t filter -nvL INPUT_APP_PORT --line-numbers")
+	out[#out + 1] = "===== filter / INPUT_FIREWALL_LEVEL（厂商 cfgmgr） ====="
+	out[#out + 1] = sh("iptables -t filter -nvL INPUT_FIREWALL_LEVEL --line-numbers")
+	out[#out + 1] = "===== nat / PREROUTING（门户劫持自检：应无 8080） ====="
+	out[#out + 1] = sh("iptables -t nat -nvL PREROUTING --line-numbers")
+	out[#out + 1] = "===== ebtables / filter ====="
+	out[#out + 1] = sh("ebtables -t filter -L")
+	out[#out + 1] = "===== ebtables / nat ====="
+	out[#out + 1] = sh("ebtables -t nat -L")
+	out[#out + 1] = "===== ebtables / broute ====="
+	out[#out + 1] = sh("ebtables -t broute -L")
+	return { text = table.concat(out, "\n") }
+end
+
+----------------------------------------------------------------------
+-- 写方法
+----------------------------------------------------------------------
+local methods = {}
+
+methods.getOverview = { call = getOverview }
+methods.getPortmap  = { call = getPortmap }
+methods.getPorts    = { call = getPorts }
+methods.getUpnp     = { call = getUpnp }
+methods.getRules    = { call = getRules }
+
+-- 重新应用规则集（改完配置统一调这个）
+methods.apply = {
+	call = function()
+		if not io.open(APPLY, "r") then return { error = "缺少 " .. APPLY } end
+		local e = fw_engine()
+		if e == "fw3" then
+			-- nat-apply 在 fw3 模式下只清厂商劫持链，不重建 XG 链；
+			-- ★627c：fw3 引擎下任何规则变动都必须真正重载 fw3，否则 uci 规则
+			-- 不会落进内核（fw3_gate 已保证 engine==fw3 时才放行 fw3 reload）。
+			local out = sh(APPLY .. " && echo vendor-clean-only")
+			out = out .. " | " .. sh(FW3INIT .. " reload >/dev/null 2>&1; echo fw3-reloaded")
+			return { output = out, engine = "fw3",
+			         note = "当前引擎为 OpenWrt fw3，已重载 fw3 规则集（DNAT/规则已下发）" }
+		end
+		return { output = sh(APPLY .. " && echo applied"), engine = "xg" }
+	end
+}
+
+-- 防火墙总开关
+methods.setFw = {
+	args = { enabled = "1" },
+	call = function(args)
+		local v = tostring(args.enabled or "1")
+		if v ~= "0" and v ~= "1" then return { error = "enabled 必须是 0 或 1" } end
+		uset(CFG .. ".fw.enabled", v)
+		ucommit()
+		return { output = sh(APPLY .. " && echo applied"), enabled = (v == "1"),
+		         engine = fw_engine(),
+		         note = (fw_engine() == "fw3") and "当前引擎为 OpenWrt fw3，本页开关生效于切回 XG 后" or nil }
+	end
+}
+
+-- 引擎切换：xg（XG 自研链）<-> fw3（OpenWrt 原生 firewall3）
+-- 一次性动作：先摘干净旧引擎的规则集，再拉起新引擎，避免两套并存。
+-- 切到 fw3 前必须 fwrules flush，否则 XG_IN/XG_FW 挂在首位 + 链尾 DROP，
+-- fw3 规则根本轮不到（★600 的「假 A/B」）。
+methods.setEngine = {
+	args = { engine = "" },
+	call = function(args)
+		local v = tostring(args.engine or "")
+		if v ~= "xg" and v ~= "fw3" then
+			return { error = "engine 必须是 xg 或 fw3" }
+		end
+		local old = fw_engine()
+		uset(CFG .. ".fw.engine", v)
+		ucommit()
+
+		local out = {}
+		out[#out + 1] = sh("/usr/bin/xg040-vendor-clean >/dev/null 2>&1; echo vendor-clean")
+
+		if v == "fw3" then
+			out[#out + 1] = sh(FWRULES .. " flush >/dev/null 2>&1; echo xg-flushed")
+			out[#out + 1] = sh(FW3INIT .. " enable >/dev/null 2>&1; echo fw3-enabled")
+			out[#out + 1] = sh(FW3INIT .. " restart >/dev/null 2>&1; echo fw3-restarted")
+		else
+			out[#out + 1] = sh(FW3INIT .. " stop >/dev/null 2>&1; echo fw3-flushed")
+			out[#out + 1] = sh(FW3INIT .. " disable >/dev/null 2>&1; echo fw3-disabled")
+			out[#out + 1] = sh(APPLY .. " >/dev/null 2>&1; echo xg-applied")
+		end
+		return { engine = fw_engine(), previous = old, output = table.concat(out, " | ") }
+	end
+}
+
+-- 新增端口映射
+methods.addPortmap = {
+	args = { name = "", proto = "tcp", ext_port = "", int_ip = "", int_port = "", enabled = "1" },
+	call = function(args)
+		local proto = tostring(args.proto or "tcp")
+		if proto ~= "tcp" and proto ~= "udp" and proto ~= "tcp udp" then
+			return { error = "proto 只支持 tcp / udp / tcp udp" }
+		end
+		if not is_port(args.ext_port) then return { error = "外部端口无效" } end
+		if not is_port(args.int_port) then return { error = "内部端口无效" } end
+		if not is_ipv4(args.int_ip) then return { error = "内部 IP 无效（需 IPv4）" } end
+
+		local s = trim(sh("uci -q add " .. CFG .. " portmap"))
+		if not valid_section(s) then return { error = "创建 section 失败" } end
+		local p = CFG .. "." .. s .. "."
+		uset(p .. "name", tostring(args.name or ""))
+		uset(p .. "proto", proto)
+		uset(p .. "ext_port", tostring(args.ext_port))
+		uset(p .. "int_ip", tostring(args.int_ip))
+		uset(p .. "int_port", tostring(args.int_port))
+		uset(p .. "enabled", (tostring(args.enabled or "1") == "0") and "0" or "1")
+		ucommit()
+		return { section = s, output = sh(APPLY .. " && echo applied") }
+	end
+}
+
+-- 修改端口映射（只改传入的字段；未传的字段保持原值）
+-- ⚠ args 表里的可选参数必须写成 "" 而不是 nil —— validateArgs 用
+--   `margs[k] == nil` 判断"未知参数"，写成 nil 的 key 在 Lua 表里根本不存在，
+--   前端一传就报 Invalid arguments。运行时用 `args.x ~= nil` 区分"没传"。
+methods.setPortmap = {
+	args = { section = "", name = "", proto = "", ext_port = "",
+	         int_ip = "", int_port = "", enabled = "" },
+	call = function(args)
+		local s = tostring(args.section or "")
+		if not valid_section(s) then return { error = "section 无效" } end
+		if uget(CFG .. "." .. s) == "" then return { error = "section 不存在" } end
+		local p = CFG .. "." .. s .. "."
+
+		if args.proto ~= nil then
+			local proto = tostring(args.proto)
+			if proto ~= "tcp" and proto ~= "udp" and proto ~= "tcp udp" then
+				return { error = "proto 只支持 tcp / udp / tcp udp" }
+			end
+			uset(p .. "proto", proto)
+		end
+		if args.ext_port ~= nil then
+			if not is_port(args.ext_port) then return { error = "外部端口无效" } end
+			uset(p .. "ext_port", tostring(args.ext_port))
+		end
+		if args.int_port ~= nil then
+			if not is_port(args.int_port) then return { error = "内部端口无效" } end
+			uset(p .. "int_port", tostring(args.int_port))
+		end
+		if args.int_ip ~= nil then
+			if not is_ipv4(args.int_ip) then return { error = "内部 IP 无效" } end
+			uset(p .. "int_ip", tostring(args.int_ip))
+		end
+		if args.name ~= nil then uset(p .. "name", tostring(args.name)) end
+		if args.enabled ~= nil then
+			uset(p .. "enabled", (tostring(args.enabled) == "0") and "0" or "1")
+		end
+		ucommit()
+		return { output = sh(APPLY .. " && echo applied") }
+	end
+}
+
+-- 删除端口映射
+methods.delPortmap = {
+	args = { section = "" },
+	call = function(args)
+		local s = tostring(args.section or "")
+		if not valid_section(s) then return { error = "section 无效" } end
+		sh("uci -q delete " .. CFG .. "." .. s)
+		ucommit()
+		return { output = sh(APPLY .. " && echo applied") }
+	end
+}
+
+-- LAN 口开关
+methods.setPort = {
+	args = { section = "", enabled = "1" },
+	call = function(args)
+		local s = tostring(args.section or "")
+		local v = tostring(args.enabled or "1")
+		if not valid_section(s) then return { error = "section 无效" } end
+		if v ~= "0" and v ~= "1" then return { error = "enabled 必须是 0 或 1" } end
+		return { output = sh(CTL .. " set " .. s .. " " .. v .. " && echo applied") }
+	end
+}
+
+-- UPnP 开关 / 参数（可选参数同样写成 ""，理由见 setPortmap）
+methods.setUpnp = {
+	args = { enabled = "", port = "", download = "", upload = "", secure = "", wan = "" },
+	call = function(args)
+		local p = CFG .. ".upnp."
+		if args.port ~= nil then
+			if not is_port(args.port) then return { error = "UPnP 端口无效" } end
+			uset(p .. "port", tostring(args.port))
+		end
+		if args.download ~= nil then uset(p .. "download", tostring(args.download)) end
+		if args.upload ~= nil then uset(p .. "upload", tostring(args.upload)) end
+		if args.secure ~= nil then
+			uset(p .. "secure", (tostring(args.secure) == "0") and "0" or "1")
+		end
+		if args.wan ~= nil then uset(p .. "wan", tostring(args.wan)) end
+
+		local restart = false
+		if args.enabled ~= nil then
+			local v = tostring(args.enabled)
+			if v ~= "0" and v ~= "1" then return { error = "enabled 必须是 0 或 1" } end
+			uset(p .. "enabled", v)
+			restart = true
+		end
+		ucommit()
+
+		-- 开关变化时同时调整链挂载 + 起停 daemon
+		sh(APPLY .. " >/dev/null 2>&1")
+		if restart then
+			if upnp_enabled() then
+				sh("/etc/init.d/miniupnpd restart >/dev/null 2>&1")
+			else
+				sh("/etc/init.d/miniupnpd stop >/dev/null 2>&1")
+			end
+		end
+		return { enabled = upnp_enabled(), running = (trim(sh("pidof miniupnpd")) ~= "") }
+	end
+}
+
+----------------------------------------------------------------------
+-- dispatch
+----------------------------------------------------------------------
+local function parseInput()
+	local parser = json.new()
+	local chunk
+	repeat
+		chunk = io.read(4096)
+		if chunk then parser:parse(chunk) end
+	until not chunk
+	return parser:get() or {}
+end
+
+local function validateArgs(func, uargs)
+	local method = methods[func]
+	if not method then
+		print(json.stringify({ error = "Method not found" }))
+		os.exit(1)
+	end
+	if type(uargs) ~= "table" then
+		print(json.stringify({ error = "Invalid arguments" }))
+		os.exit(1)
+	end
+	uargs.ubus_rpc_session = nil
+	local margs = method.args or {}
+	for k, v in pairs(uargs) do
+		if margs[k] == nil then
+			print(json.stringify({ error = "Invalid arguments: " .. tostring(k) }))
+			os.exit(1)
+		end
+		-- 可选参数在 args 表里写成 nil，此时不校验类型
+		if margs[k] ~= nil and v ~= nil and type(v) ~= type(margs[k]) then
+			print(json.stringify({ error = "Invalid arguments: " .. tostring(k) }))
+			os.exit(1)
+		end
+	end
+	return method
+end
+
+if arg[1] == "list" then
+	local rv = {}
+	for name, m in pairs(methods) do rv[name] = m.args or {} end
+	print((json.stringify(rv):gsub(":%[%]", ":{}")))
+elseif arg[1] == "call" then
+	local args   = parseInput()
+	local method = validateArgs(arg[2], args)
+	local result, code = method.call(args)
+	print((json.stringify(result):gsub("^%[%]$", "{}")))
+	os.exit(code or 0)
+end

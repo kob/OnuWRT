@@ -1,0 +1,20 @@
+#!/bin/sh /etc/rc.common
+
+START=21
+STOP=89
+
+start() {
+	# netifd may need a moment to spawn pppoe-pon<VLAN>. Retry briefly.
+	(
+		i=0
+		while [ $i -lt 30 ]; do
+			/usr/bin/xg2010g-tlsfix.sh apply wan && exit 0
+			i=$((i + 1))
+			sleep 1
+		done
+	) &
+}
+
+reload() {
+	/usr/bin/xg2010g-tlsfix.sh apply wan
+}

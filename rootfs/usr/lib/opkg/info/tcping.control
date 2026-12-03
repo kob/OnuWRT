@@ -1,0 +1,12 @@
+Package: tcping
+Version: 0.3-2
+Depends: libc
+Source: feeds/packages/net/tcping
+SourceName: tcping
+License: GPL-2.0-only
+LicenseFiles: license.txt
+Section: net
+SourceDateEpoch: 1675155577
+Architecture: aarch64_cortex-a53
+Installed-Size: 3808
+Description:  tcping measures the latency of a tcp-connection

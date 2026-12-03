@@ -1,0 +1,117 @@
+#!/bin/sh
+#
+# xpon-iptv-sync —— IPTV 组播上游 → 原厂 igmpd（mcastfix）配置同步
+#
+# ★ 2026-09-22 改造（用户要求：把 IPTV 设置从 igmpproxy 换到原厂 igmpd）
+#   原版写 /etc/config/igmpproxy，但本固件里【根本没有 igmpproxy 的 init 脚本】
+#   —— 只有原厂 /sbin/igmpproxy 这个二进制，没有任何东西去启动它。
+#   也就是说那份 phyint 配置是【死配置】："勾选组播上游"实际不产生任何效果。
+#   现改为驱动 /etc/init.d/mcastfix（原厂 igmpd，S99，已真机实证能跑）：
+#       勾选 → mcastfix.main.{enabled=1, parent=veip0, vid=<mcast_vlan>} + restart
+#       取消 → mcastfix.main.enabled=0 + stop
+#
+# 为什么用 mcastfix / 原厂 igmpd（而不是 OpenWrt 的 igmpproxy）：
+#   · 原厂 IPTV 组播链路 = kigmp.ko + /dev/igmpdrv + mtk_xpon_multicast.ko + igmpd
+#   · /sbin/igmpd 是 mrouted 系 IGMP proxy（MRT_INIT / MRT_ADD_VIF / MRT_ADD_MFC /
+#     IP_MSFILTER），读 /configs/igmprt.conf，只认三键 igmpversion / is_querier / upstream
+#   · 三条硬要求（全部由 mcastfix 固化，本脚本不必重复）：
+#       - `upstream` 必须是【上行接口的 IP】，不是接口名
+#       - `igmpversion` 必须 = 2（本 OLT 只认 IGMPv2）
+#       - 内核 `net.ipv4.conf.<上行口>.force_igmp_version` 必须 = 2
+#
+# 幂等 + 非破坏：
+#   · 只增删自己标记的 igmpproxy 条目（option xpon_sync '1'）——那是历史遗留，迁移时清掉；
+#   · 手工/其它来源的 phyint（如 option xg040 '1'）一律不动；
+#   · mcastfix 的 respawn / ipaddr 不动（ipaddr 只是兜底，mcastfix 会优先取接口实际 IP）。
+#
+# 用法: xpon-iptv-sync          # 同步并 commit + 重启 mcastfix
+#       xpon-iptv-sync show     # 只打印将要生成的配置，不写
+#
+set -u
+
+DRY=0
+[ "${1:-}" = "show" ] && DRY=1
+
+MCFG=mcastfix
+
+uci_get() { uci -q get "$1" 2>/dev/null; }
+
+# ★ 2026-09-23：原先写死的固定值改由 uci 落盘（xg040.main，= /etc/config/xg040 里
+#   `config iptv 'main'` 节；uci 寻址是 3 段 xg040.<节名>.<option>），留空/缺失回落内建默认
+#   —— 换设备 / 换 OLT / 换局端不用改脚本。
+#   页面上改：LuCI -> PON 原厂链 -> IPTV 组播 -> 「全局参数（UCI 落盘）」。
+MIF_PARENT=$(uci_get xg040.main.mcast_parent); [ -n "$MIF_PARENT" ] || MIF_PARENT=veip0
+DEF_MVLAN=$(uci_get xg040.main.mcast_vlan);    [ -n "$DEF_MVLAN" ] || DEF_MVLAN=50
+
+# ---------- 1. 收集 IPTV 组播上游业务 ----------
+# 判据：service_type=iptv 且 enable=1 且 mcast=1（vlanif 页的"组播上游"勾选）
+n=0
+mkey=""
+mvlan=""
+for s in $(uci -q show network 2>/dev/null | sed -n 's/^network\.\([^.=]*\)=xpon_service$/\1/p'); do
+	[ "$(uci_get "network.$s.service_type")" = "iptv" ] || continue
+	[ "$(uci_get "network.$s.enable")" = "1" ] || continue
+	[ "$(uci_get "network.$s.mcast")" = "1" ] || continue
+	n=$((n + 1))
+	# 取第一条的 mcast_vlan：igmpd 只有一条 upstream，多条业务时以首条为准
+	if [ -z "$mkey" ]; then
+		mkey="$s"
+		mvlan=$(uci_get "network.$s.mcast_vlan")
+	fi
+done
+
+# ---------- 2. 清掉历史自产的 igmpproxy 条目（迁移，幂等） ----------
+old=0
+for g in $(uci -q show igmpproxy 2>/dev/null | sed -n 's/^igmpproxy\.\([^.=]*\)=phyint$/\1/p'); do
+	[ "$(uci_get "igmpproxy.$g.xpon_sync")" = "1" ] || continue
+	old=$((old + 1))
+	if [ "$DRY" = 1 ]; then
+		echo "DEL  igmpproxy.$g    (历史遗留；原厂 igmpd 不用 igmpproxy)"
+	else
+		uci -q delete "igmpproxy.$g"
+	fi
+done
+
+# ---------- 3. 写 mcastfix 配置 ----------
+if [ "$n" -gt 0 ]; then
+	[ -n "$mvlan" ] || mvlan=$DEF_MVLAN
+	if [ "$DRY" = 1 ]; then
+		echo "SET  $MCFG.main.enabled=1"
+		echo "SET  $MCFG.main.parent=$MIF_PARENT"
+		echo "SET  $MCFG.main.vid=$mvlan"
+		echo "RUN  /etc/init.d/mcastfix restart    (原厂 igmpd, upstream=$MIF_PARENT.$mvlan)"
+	else
+		[ -n "$(uci_get "$MCFG.main")" ] || uci -q set "$MCFG.main=$MCFG"
+		uci -q set "$MCFG.main.enabled=1"
+		uci -q set "$MCFG.main.parent=$MIF_PARENT"
+		uci -q set "$MCFG.main.vid=$mvlan"
+	fi
+else
+	if [ "$DRY" = 1 ]; then
+		echo "SET  $MCFG.main.enabled=0"
+		echo "RUN  /etc/init.d/mcastfix stop"
+	else
+		[ -n "$(uci_get "$MCFG.main")" ] || uci -q set "$MCFG.main=$MCFG"
+		uci -q set "$MCFG.main.enabled=0"
+	fi
+fi
+
+[ "$DRY" = 1 ] && exit 0
+
+[ "$old" -gt 0 ] && uci -q commit igmpproxy
+uci -q commit "$MCFG" || exit 1
+
+# ---------- 4. 生效 ----------
+if [ -x /etc/init.d/mcastfix ]; then
+	if [ "$n" -gt 0 ]; then
+		/etc/init.d/mcastfix restart >/dev/null 2>&1
+		logger -t xpon "IPTV 组播上游已交给原厂 igmpd（mcastfix: $MIF_PARENT.$mvlan，业务 $mkey）"
+	else
+		/etc/init.d/mcastfix stop >/dev/null 2>&1
+		logger -t xpon "无 enable=1 且 mcast=1 的 IPTV 业务，原厂 igmpd（mcastfix）已停用"
+	fi
+else
+	logger -t xpon "⚠ /etc/init.d/mcastfix 不存在，配置已写但未生效"
+fi
+
+exit 0
