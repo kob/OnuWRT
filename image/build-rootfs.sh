@@ -34,6 +34,10 @@ done
 #   原 6 处 cp（mount_root/firstboot/platform.sh/79_xg040_ubi/mtd-musl/onu-config-restore）
 #   与 baseline/etc 17 项配置快照全部登记在清单中，任一缺失/版本错即中止打包。
 mkdir -p "$R/overlay"
+# [blob 漏装修复] 云编译 make world 时 blob 包 files/ 系统性漏装（实测 1562 缺 1339），
+#   导致 web 非中文/hostname (none)/ponlib 不可用/版本号与 fhrom 缺失。先以 SDK 权威源
+#   铺底补齐，再由裁决器定权威文件。必须在 resolve-conflicts.sh 之前。
+bash "$IMG/sync-blob-files.sh"
 bash "$IMG/resolve-conflicts.sh"
 # [rc.d] 标准服务启动链确定性重建: CI 从头 make world 后 etc/rc.d 只剩 onu 自研链,
 #   标准链(S50uhttpd/S19dropbear/S20network...)缺失致 uhttpd 等不开机自启。
@@ -42,6 +46,12 @@ bash "$IMG/ensure-rc-links.sh"
 # [rc.d onu 链] 标准链重建后，按各 init.d 的 START/STOP 声明自动生成 onu 自研服务链。
 #   云编译从头 make world 漏生成这些链，致 onu-cfgrestore/nat/portctl/rps/igmpproxy 等不自启。
 bash "$IMG/auto-rc-links.sh"
+# [门禁] UBI 用户态工具必须在 rootfs 内（云漏装致挂载静默失败，20/20 自检查不到）
+for t in ubiattach ubiformat ubimkvol mkfs.ubifs; do
+  [ -x "$R/usr/sbin/$t" ] || { echo "ERROR: UBI 工具缺失 $t，中止打包"; exit 1; }
+done
+echo "  UBI 工具门禁: OK"
+
 
 # [xg040] 版本号自动生成：按编译选型(MODEL / .config 激活的型号 blob)拼出
 #   OnuWRT R<日期>-<芯片>-<厂家>-<型号>，写进两个戳。必须在 package/install 之后
