@@ -1,0 +1,988 @@
+#!/bin/sh /etc/rc.common
+# xg040-mcastfix —— 拉起原厂 igmpd 组播链路（只动组播，不碰 WAN / uci 网络 / 数据库）
+#
+# 链路
+#   kigmp.ko + /dev/igmpdrv（主次号 c 75 2，见原厂 usr/script/sysdrvs_modules.sh；
+#       ⚠ 那段在 Pro_id=00 时会整段跳过，所以这里必须兜底）
+#   mtk_xpon_multicast.ko（组播数据搬运，厂商启动脚本根本不加载，这里兜底）
+#   /configs/igmprt.conf  ->  /sbin/igmpd
+#
+# igmpd 是什么（二进制实锤，不是猜的）
+#   mrouted 系组播路由守护进程：setsockopt MRT_INIT / MRT_ADD_VIF / MRT_ADD_MFC /
+#   IP_MSFILTER，靠内核组播转发表把 PON 侧组播流引到 LAN。
+#   它读 /configs/igmprt.conf、/configs/igmpsys.conf、/tmp/igmpstaticroute，
+#   并在 /configs 下 mkfifo igmpv3dbgfifo、在 /tmp 下写 igmprt.pid。
+#
+# ★★ igmprt.conf 的 `upstream` 是【上行接口的 IP】，不是接口名！（2026-09-22 更正）
+#   取证：
+#     · 原厂 tf原版/squashfs-root/usr/etc/igmprt.conf：
+#           igmpversion 34
+#           is_querier 1
+#           upstream 135.251.64.18      ← IP，不是 veip0.x
+#     · cfgmgr 二进制里的模板同样是 `upstream %s`，%s 由 WanL2ItfName/IPAddress 那组填，
+#       落到文件里是 IP。
+#   ⚠ 本脚本 2026-09-21 版本曾写 `upstream $mif`（接口名）—— 那正是 igmpd 一直起不来
+#     的真正原因：igmpd 拿不到上游，MRT 转发链根本建立不起来。别改回去。
+#
+# ★★ upstream 的**值不写死**（2026-09-22 按用户要求改）：第 4b 步优先读上行口
+#    veip0.50 上的**实际 IP**（原厂 cfgmgr / 板型配置可能已经配好了），
+#    只有接口上确实没有 IP 时才用 uci `mcastfix.main.ipaddr` 兜底配一个 dummy。
+#    → 换设备 / 换 OLT / 换局端都不用改配置。
+#
+# ★★ `igmpversion` 默认必须是 2：本 OLT 只认 IGMPv2，igmpd 发 v3 join 会被直接忽略、不推流。
+#   2026-09-23 起该值（以及 is_querier）改由 uci `mcastfix.main.igmpversion` /
+#   `mcastfix.main.is_querier` 落盘，留空回落 2 / 1 —— 换 OLT 只改 uci，不动脚本。
+#   页面上改：LuCI -> PON 原厂链 -> IPTV 组播 -> 「全局参数（UCI 落盘）」。
+#
+# ★★ 还有一层在内核：`net.ipv4.conf.<上行口>.force_igmp_version` 必须与 igmpversion 一致（默认 2）。
+#   取证（2026-09-22 端到端打通那次）：该值默认 0 → 内核按 v3 发报告 → OLT 不理；
+#   置 2 后立刻推流（mib2 TxMC 从 0 爆到 0xc7c7 量级）。
+#   ⚠ 这是**运行态**，接口重建或重启就归零 → 所以本服务（S99，在 veip0.50 建好之后）
+#     每次开机都要重设一次。只设上行口，不动 all/default（免得影响 LAN 侧 v3 主机）。
+#   ⚠ veip0.50 不受 netifd 管（`ubus list` 里没有 network.interface.veip0_50），
+#     所以 /etc/hotplug.d/iface 的钩子**不会触发**，只能在本服务里做。
+#
+# ⚠ igmpd 是 **glibc** 件（GLIBC_2.32）。本固件已把 glibc 运行时 symlink 进默认路径
+#   （`/lib/ld-linux-aarch64.so.1 -> /opt/vendor/lib/ld-2.32.so`、
+#    `/lib/libc.so.6 -> /opt/vendor/lib/libc-2.32.so`）→ **不加 LD_LIBRARY_PATH 也能跑**
+#   （09-22 真机实测：上一版精简脚本根本没这个变量，igmpd 照样正常）。
+#   第 8 步仍显式给 —— 纯防御，不是必需。
+#
+# ⚠ cfgmgr 二进制里带了 `killall igmpd` 与 `igmpd %s &`，会跟本服务抢 igmpd，
+#   并且会用它自己的 %s 覆盖 /configs/igmprt.conf。procd respawn 负责抢回来；
+#   不想被抢就 uci set mcastfix.main.respawn=0。
+#
+# 真机验证判据（从上到下逐步收敛）
+#   1) pidof igmpd                      进程在（铁律 80：别用 ps|grep）
+#   2) cat /proc/net/ip_mr_vif          igmpd 注册成功的 VIF，upstream 那行应是 veip0.50
+#   3) cat /proc/net/ip_mr_cache        内核组播转发表（CONFIG_IP_MROUTE 已在 tf 内核里
+#        开：解出的 vmlinux 含 ip_mr_vif / ip_mr_cache / mroute_base.h）
+#   4) cat /proc/tc3162/igmp_hwnat      ★组播硬件转发表。这是**内核 builtin** 的 proc，
+#        ⚠ 真名是 igmp_hwnat，不是 /proc/tc3162/mtk_igmp_hwnat（那个名字根本不存在）。
+#   5) ip -s link show veip0.50         rx 开始涨
+#   ⚠ /proc/tc3162/mtk_mc_fwd_entry 是 mtk_xpon_multicast.ko 建的 —— 只有加载了那个 ko
+#     才有，别拿它当判据；另外别遍历 /proc/tc3162/ 整个目录（铁律 64，会打挂内核）。
+#
+# ⚠ igmpsys.conf 故意留空：那四个键（igmpqrv/igmpqip/igmpqri/igmpqi）取值范围
+#   未取证，填错比不填更危险；空文件 = fopen 成功 + 全部走 igmpd 内建默认值。
+#   （真机上 /configs/igmpsys.conf 是厂商原始内容 `igmpversion 34/is_querier 1/upstream veip0.50`，
+#    存在即不覆盖 —— 实测 igmpd 只认命令行传入的 igmprt.conf，这份不参与。）
+
+# ★★ z32（2026-09-24 整合真机 v3）：**父口没起时不再放弃，改由 procd 子进程继续等**
+#   真机踩坑（2026-09-24 真机 v3 修的就是这条）：veip0 由原厂 cfgmgr / omciMgr 建，
+#   S99 时它可能**还没出现** —— 旧版在这里 20s 就 `return 1` 放弃，后果是：
+#     · procd 实例根本没开 ⇒ respawn 救不了 ⇒ igmpd 永不拉起 ⇒ 组播全断；
+#     · 现象与"配置错"完全一样，极难查。
+#   修法（与真机 v3 同架构，但保留本固件的 XGPON/VOPI 超集）：
+#     · 把「等父口 → 建组播口 → 取/配 IP → 写 igmprt.conf → 固化 force_igmp_version」
+#       抽成函数 mcast_iface_up（两条路径共用，**不是**两份拷贝）；
+#     · start_service = 同步快速路径（父口已在，最常见）：等 20s；
+#     · 父口未就绪 ⇒ 开 procd 实例，command = `mcastfix deferred_up`，子进程里等 300s
+#       再跑同一条链，成功后 exec igmpd。**不再有 return 1**。
+#   ⚠ 用 rc.common 的 EXTRA_COMMANDS 挂 deferred_up：rc.common 是 `. "$initscript"`
+#     （source）后再 `$action "$@"` ⇒ 子进程能直接复用本文件里全部 helper，
+#     无需把 VOPI 建口逻辑抄成第二份（铁律：凡在 veip0 上建 VLAN 口处都要按模式分支）。
+#   ⚠ 让位检查两条路径都要有：延迟路径让位后 `exec sleep 86400` 占住实例，
+#     免得 procd respawn 每 5s 空转刷日志。
+
+# ---------------------------------------------------------------------------
+# ★ z33（2026-09-28）：双模取证结论与本次改造 —— 目标：同一份固件，XG/XE 自适应，不分线路模式
+#
+# 【.201 XEPON 真机取证（192.168.192.201，onu_type=32，Pon.Uplink.Mode=7，xepon_10g_1g）】
+#   · 模式标记：/configs/autoXeponMode 存在（0 字节）、autoXgponMode 不存在 —— 与
+#     /proc/cmdline onu_type=32（首位 3 → xepon）一致；pon_family() 现在三层信号互备。
+#   · 组播承载：veip0 之上的 8021q 子口 pon_50_0_1（vlan id 50，接口形态与 XGPON 同为
+#     pon_<vid>_<pbit>_<idx>，仅 VID 不同）→ **组播 VLAN 由 OLT 决定：本 XE 局点=50，
+#     XG 局点(.196)=43 —— 谁写死谁错**，故 vid 改为自动推导（见 mcast_vid_autodetect）。
+#   · igmpd 链路在 XE 上是通的：ip_mr_vif VIF0=br-lan(192.168.201.1)/VIF1=pon_50_0_1
+#     (10.255.0.3)、force_igmp_version=2、igmpd 常驻 —— 本服务原有链路无需改。
+#   · 佐证组播 VLAN 的活信号：mtk_igmp_hwnat1 里有 vid=50 的活动表项
+#     （239.69.1.103/.126/.41，src 121.60.239.x）。
+#
+# 【XGPON 与 XEPON 的真正数据面差异（.196 vs .201 对照）】
+#   · XGPON：芯片对未编程的组播**直接丢弃**（.196 修复前 mtk_mc_fwd_entry portmask 0x0）
+#     —— igmpd 的 CPU 代理链再对也拿不到流。必须在芯片补：set_mc_vlan + 32 口
+#     set_intf_ds_mcast_vlan + LAN 口 set_vlan_action 去外层标签 + snooping + proxy + store
+#     （2026-09-27 .196 真机打通的同一套命令，portmask 0x0 → 0x2 出画面）。
+#   · XEPON：泛洪模型（veip0 载波 + br-lan 洪泛），出厂即通：.201 上 mc_vlan_list 全空、
+#     igmp_hwnat port_mask 0x0 照样正常 ⇒ **XE 绝不能碰芯片表**（碰了反而可能把泛洪改坏）。
+#   ⇒ 芯片补表按模式门控：仅 xgpon|xgspon 执行（xg_chip_mcast_program），XE 直接返回。
+#
+# 本次改造三点（对 XE 行为零变化：vid uci 已=50 命中第一条；芯片步按模式门控跳过）：
+#   1) pon_family() 加原厂标记文件兜底层（cmdline → autoXxMode → ritool）；
+#   2) vid 不再写死 50：uci → 活口 10.255.x 承载口推导 → hwnat1 活动表项 → 按模式默认；
+#   3) xg_chip_mcast_program()：XG/XGS 才补芯片组播数据面，已编程（mc_vlan_list 含 vid）则跳过。
+#
+# ★ z33b/z34（2026-09-28）：vid 取值链升级为四级（配合 xg040-ctl iptv_cfg_apply「保存并应用」）：
+#   ① 现场重算（首条 mcast 业务 vid > Web 全局 xg040.main.mcast_vlan，与 sync 同决策）
+#     —— Web 页点「保存并应用」即直达脚本，无须等 xpon-iptv-sync；
+#   ② mcastfix.main.vid（人工 uci 兜底 / sync 历史缓存）；
+#   ③ autodetect（活口/硬件表）；④ 模式默认。每次启动 log "vid=…（来源: …）" 可查。
+# ---------------------------------------------------------------------------
+# ★ z35（2026-09-28）：开机早期芯片编程静默失败 → 延迟补编程（黑屏根因修正版）
+#   真机取证（09-28 .196）：开机 S99 时 HAL/PON 未就绪，igmpdbg 序列 rc=0 却不落芯片
+#   （mc_vlan_list 恒空、hwnat1 无项）→ 黑屏；之后任意一次 mcastfix restart 就好。
+#   —— 2026-09-28 模块重载实验同时实锤：mtk_xpon_multicast 的 "ecnt_igmp_cdev_init
+#   failed" 是无害噪音（kigmp 卸载、major 75 完全空闲时重装仍报错），与黑屏无关；
+#   kigmp.ko 才是 /dev/igmpdrv(75 igmpdrv) 真属主（IgmpDrvIoctl → mtk ecnt_igmp_*），
+#   两模块必须同在 —— 本脚本保持"只补节点不 insmod kigmp"的原决定不变。
+#   修法（mcast_reprogram_later）：启动后 90s / 240s 各补一轮 xg_chip_mcast_program，
+#   前提是 hwnat1 没有「活的 9 字段 FORWARD 项」（type/mask/vendor_mask 全 0x2，
+#   09-27/09-28 打通态同款签名）——有 = 数据面已好（用户正在看），绝不打扰
+#   （补编程会重写芯片表，可能闪断）。仅 xgpon|xgspon；restart 会重排程并使旧程失效。
+# ---------------------------------------------------------------------------
+# ★ z36（2026-09-28）：让位陷阱（XE 线路真机踩中）→ 延迟看门狗扩成全模式
+#   真机取证（09-28 XEPON 局点 192.168.1.1，onu_type=32 / autoXeponMode）：
+#     · 开机 cfgmgr 先起 igmpd → 本服务 S99 pidof 命中 → "让位"（不建 procd 实例）；
+#     · 那个 igmpd 后来死亡（/tmp/igmprt.pid 都没写）→ 无任何机制拉起；
+#     · 结果：ip_mr_vif 空表、VIF 全无、hwnat1 只剩 DROP 项 → 组播全断。
+#   z35 的延迟看门狗只覆盖 xgpon|xgspon（XE 被门控直接 return）——设计缺口，本次补上：
+#     · 看门狗两轮（90s/240s）对**所有模式**做 igmpd 健康检查：
+#       pidof igmpd 且 /proc/net/ip_mr_vif 有数据行（VIF 已注册）才算健康；
+#     · 不健康 → /etc/init.d/mcastfix restart（重跑整链 + 重排程新一代看门狗）；
+#     · XG 模式保留 z35 芯片补编程；XE 泛洪模型继续不碰芯片表。
+#   让位路径同样受保护：排程点在让位判断之前，cfgmgr 的 igmpd 死了 90s 内就会被拉回。
+# ---------------------------------------------------------------------------
+
+START=99
+STOP=10
+USE_PROCD=1
+
+PROG=/sbin/igmpd
+CONF=/configs/igmprt.conf
+SYSCONF=/configs/igmpsys.conf
+STATIC=/tmp/igmpstaticroute
+VLIB=/opt/vendor/lib
+
+# procd 子进程用（见文件头 z32 段）；rc.common 会把它并进 ALL_COMMANDS
+EXTRA_COMMANDS="deferred_up watchdog_loop"
+EXTRA_HELP="	deferred_up	procd 子进程用：继续等 veip0 就绪后建口并 exec igmpd
+	watchdog_loop	procd 子进程用：常驻轻量看门狗（z58：igmpd 健康 / igmpproxy 存活 / 断流自愈）"
+
+mcfg() { uci -q get mcastfix.main."$1" 2>/dev/null; }
+log()  { logger -t mcastfix "$*"; }
+# ---------------------------------------------------------------------------
+# procd 锁 fd 泄漏修复 (2026-10-07, 用户报"运行没响应")
+#
+#   机理: /lib/functions/procd.sh 的 procd_lock 做
+#       exec 1000>/var/lock/procd_mcastfix.lock ; flock 1000
+#     本服务**全篇在锁内 sleep**(restart 里 sleep 90 + sleep 150;
+#     watchdog_loop 常驻, 每轮再 sleep $WD_INTERVAL) => 锁被长时间持有。
+#     更致命: 任何由本脚本派生的进程(sleep / igmpproxy / igmpd / 看门狗)
+#     都**继承 fd 1000**; 其中常驻进程(sleep 86400 / igmpproxy)永不退出
+#     => 锁永不释放 => 之后 status/start/restart/reload 的 `flock 1000`
+#     永久阻塞在 locks_lock_inode_wait => 整个服务"没响应"。
+#
+#   实测(2026-10-07 真机 192.168.202.1):
+#     flock -n 1000 返回 1(拿不到锁);
+#     /proc/*/fd 中持有 procd_mcastfix.lock 的含 igmpproxy 与多个 sleep(PPid=1 孤儿)。
+#
+#   修法: 在此 `exec 1000<&-` **关闭 fd 1000 的继承**。
+#     对 rc.common 完全透明(procd_lock 用 >=0 打开, 关继承不影响它自己加锁),
+#     但派生出去的所有进程都不再带锁 fd => 锁只在真正需要它的父进程里短时持有。
+#     下面的 procd_set_param command 也各自加了 1000<&- 双重保险。
+#
+#   副作用: fd 1000 尚未打开时, `exec 1000<&-` 只是关闭一个未打开的 fd,
+#     POSIX 允许, 不报错。
+# ---------------------------------------------------------------------------
+exec 1000<&-
+# ---------------------------------------------------------------------------
+# ★ z21（2026-09-23）：组播口建口**必须按 PON 模式分支**（本服务原先是纯内核 8021q）
+#
+#   背景（09-22 真机定论，与 xg040-ctl / br-iptv-up.sh 同款结论）：
+#     XGPON/XGSPON 上**内核 8021q 子接口在 veip0 上收不到下行帧** —— rx_packets 恒 0，
+#     而 veip0 本身已收几千包；tcpdump 能看到完整带 tag 帧，但只到 ptype_all 层，
+#     没进内核 VLAN 协议栈。同机制在 EPON（.4）上完全正常。
+#     ⇒ 判"收不到"只能看 rx_packets，绝不能看 tcpdump。
+#
+#   本服务原来的 bug：第 4 步无条件用 `ip link add ... type vlan`（内核 8021q）。
+#     z14 只把**上网口**改成了 vlanctl VOPI，**组播口漏改** ⇒
+#     XGPON 上 igmpd 起得来、upstream/版本都对，但组播口根本收不到流 —— 链断在入口。
+#
+#   修法：组播口也走 pon-vlan 那套建口机制（与 xg040-ctl 的 vlan_dev_add 同源）：
+#     · 用户可见名统一 pon_<vid>_<pbit>_1（z20 口径，两条路径都用它）
+#     · XGPON/XGSPON → vlanctl VOPI：建口 + RX(--pop-tag/--set-rxif) + TX(--push-tag/
+#       --set-vid/--set-pbits)，**RX 与 TX 必须成对**（只加 RX 时上行不带 tag，OLT 不认）
+#     · EPON/GPON    → 内核 8021q（已实测正常，不动）
+#
+#   ⚠ 本脚本在 pon-min 也有，而 xg040-ctl **只在 imm-pon** ⇒ 这些 helper 必须**内联**，
+#     不能去调 xg040-ctl。
+#   ⚠ 建/删 VOPI 会重置 real device 链路状态 ⇒ 兄弟口（**含父口 veip0 自己**）被打 DOWN
+#     （§156 补遗实测：建 VOPI 把 mcastfix 的 veip0.50 打成 DOWN）⇒ 建完必须 veip0_reup。
+#   ⚠ 永别跑 `vlanctl --rule-remove-all`（不带口名的形态会清整张表 → 断网，铁律 95）。
+# ---------------------------------------------------------------------------
+XP_VLIB=/opt/vendor/lib:/usr/vendor/lib:/rom/usr/vendor/lib:/lib:/usr/lib:/lib64
+
+# onu_type 首 hex 位：6x=XGPON / 7x=XGSPON / 2,3,4,5,cx=XEPON 系 / 1x=GPON
+# （hcfgtool get Pon.Uplink.Mode **不能**判模式 —— 那是能力位图，双模板都=7）
+pon_family() {
+	_ot=$(cat /proc/cmdline 2>/dev/null | tr ' ' '\n' | grep '^onu_type=' | cut -d= -f2 | tr -d '\r\n\t ')
+	_ot=${_ot#0x}; _ot=${_ot#0X}
+	case "$_ot" in
+		6*)                echo xgpon; return 0 ;;
+		7*)                echo xgspon; return 0 ;;
+		2*|3*|4*|5*|c*|C*) echo xepon; return 0 ;;
+		1*)                echo gpon;   return 0 ;;
+	esac
+	# z33：原厂模式标记文件兜底（config_pon_mode.sh 的正主信号）。09-28 实测 XE .201：
+	#   autoXeponMode 存在、autoXgponMode 不存在，与 onu_type=32 一致；XG .196 反之。
+	#   放在 cmdline 之后、ritool 之前：前两级都是本地文件判断，比 ritool 快且稳。
+	[ -e /configs/autoXgponMode ] && { echo xgpon; return 0; }
+	[ -e /configs/autoXeponMode ] && { echo xepon; return 0; }
+	case "$(ritool getsysponmode 2>/dev/null | tr -d "\r\n\t " | tr 'A-Z' 'a-z')" in
+		*xepon*|*epon*) echo xepon ;;
+		*xgpon*)        echo xgpon ;;
+		*gpon*)         echo gpon ;;
+		*)              echo unknown ;;
+	esac
+}
+is_vopi_mode() { case "$(pon_family)" in xgpon|xgspon) return 0;; esac; return 1; }
+vlan_dev_mech() { if is_vopi_mode; then echo "vlanctl VOPI"; else echo "内核 8021q"; fi; }
+
+# z20：统一名 <-> 真实设备名的唯一关联点（与 xg040-ctl 的 pon_dev_real 同源）
+#   用户可见名恒为 pon_<vid>_<pbit>_<idx>；底层实际可能是 pon.<vid> / veip0.<vid>（原厂命名）
+pon_dev_real() {
+	_vid=$1; _pri=${2:-0}
+	case "$_vid" in ""|*[!0-9]*) return 1;; esac
+	case "$_pri" in ""|*[!0-9]*) _pri=0;; esac
+	for _d in /sys/class/net/pon_${_vid}_*_*; do
+		[ -e "$_d" ] || continue
+		basename "$_d"; return 0
+	done
+	[ -d "/sys/class/net/pon.$_vid" ]   && { echo "pon.$_vid";   return 0; }
+	[ -d "/sys/class/net/veip0.$_vid" ] && { echo "veip0.$_vid"; return 0; }
+	echo "pon_${_vid}_${_pri}_1"
+	return 0
+}
+# **确实存在**才回名字并 return 0，否则空 + return 1
+pon_dev_find() {
+	_f=$(pon_dev_real "$1" "${2:-0}") || return 1
+	[ -n "$_f" ] && [ -d "/sys/class/net/$_f" ] || return 1
+	echo "$_f"
+	return 0
+}
+
+_vlanctl_bin() {
+	for _p in /sbin /usr/sbin /bin /usr/bin; do
+		[ -x "$_p/vlanctl" ] && { echo "$_p/vlanctl"; return 0; }
+	done
+	echo /sbin/vlanctl
+}
+vc_run() { LD_LIBRARY_PATH="$XP_VLIB:${LD_LIBRARY_PATH:-}" "$(_vlanctl_bin)" "$@"; }
+
+# 建/删 VOPI 会重置 real device 链路 ⇒ 兄弟口被打 DOWN，**父口 veip0 自己也会**
+# （09-22 .121 实测该机 6 个口全 DOWN，且父口 down 时子口单独 up 起不来）。
+veip0_reup() {
+	for _c in /sys/class/net/${MIF_PARENT:-veip0} /sys/class/net/${MIF_PARENT:-veip0}.* \
+	         /sys/class/net/pon_[0-9]*_[0-9]_[0-9] /sys/class/net/pon.[0-9]*; do
+		[ -e "$_c" ] || continue
+		ip link set "${_c##*/}" up 2>/dev/null
+	done
+}
+
+# 建组播口: $1=设备名 $2=VID [$3=802.1p]。返回 0 = 设备已存在。
+vlan_dev_add() {
+	_d=$1; _v=$2; _p=${3:-0}
+	[ -n "$_d" ] && [ -n "$_v" ] || return 1
+	case "$_d" in *[!A-Za-z0-9_.]*) return 1;; esac
+	case "$_v" in *[!0-9]*) return 1;; esac
+	[ "$_v" -ge 1 ] 2>/dev/null && [ "$_v" -le 4094 ] 2>/dev/null || return 1
+	case "$_p" in ""|*[!0-9]*) _p=0;; esac
+	[ "$_p" -ge 0 ] 2>/dev/null && [ "$_p" -le 7 ] 2>/dev/null || _p=0
+	if is_vopi_mode; then
+		[ -d "/sys/class/net/${MIF_PARENT:-veip0}" ] || return 1
+		# 规则只在**新建口**时追加 -> 重复调用不会堆规则
+		if [ ! -d "/sys/class/net/$_d" ]; then
+			vc_run --if-create-name "${MIF_PARENT:-veip0}" "$_d" >/dev/null 2>&1
+			# RX: 剥 tag 转 VOPI。--set-rxif 与 --set-vid 必须同一条规则(§156 补遗实测)
+			vc_run --if "${MIF_PARENT:-veip0}" --rx --tags 1 --filter-vid "$_v" 0 --pop-tag \
+				--set-rxif "$_d" --rule-append >/dev/null 2>&1
+			# TX: 上行打 tag。⚠ 与 RX 必须成对 —— 只加 RX 时 vopi tx=0，拿不到任何应答。
+			#     VID/PBITS 用规则内 --set-vid/--set-pbits：--default-vid 是**整表单值**，
+			#     多 VLAN 会互相覆盖，不能用来做多业务。
+			if ! vc_run --if "${MIF_PARENT:-veip0}" --tx --tags 0 --filter-txif "$_d" --push-tag \
+					--set-vid "$_v" 0 --set-pbits "$_p" 0 --rule-append >/dev/null 2>&1; then
+				# 回退：这版 vlanctl 不接受规则内 --set-vid 时，退回"表默认 VID + push-tag"
+				vc_run --if "${MIF_PARENT:-veip0}" --tx --tags 0 --default-vid "$_v" >/dev/null 2>&1
+				vc_run --if "${MIF_PARENT:-veip0}" --tx --tags 0 --filter-txif "$_d" --push-tag --rule-append >/dev/null 2>&1
+			fi
+		fi
+		ip link set "$_d" up 2>/dev/null
+		veip0_reup
+	else
+		ip link add link "${MIF_PARENT:-veip0}" name "$_d" type vlan id "$_v" 2>/dev/null
+		ip link set "$_d" mtu 2000 up 2>/dev/null
+	fi
+	[ -d "/sys/class/net/$_d" ]
+}
+
+
+# ---------------------------------------------------------------------------
+# ★ z33：组播 VLAN 自动推导 —— 组播 VLAN 由 OLT 决定（XE 局点=50 / XG 局点=43），
+#   谁写死谁错。优先级：uci mcastfix.main.vid（人工兜底，最高）→ 本函数 → 按模式默认。
+#   本函数两级取证（与第 4b 步"优先取实际地址"同一设计哲学：不写死、不硬塞）：
+#     1) 活口：pon_<vid>_*_* 上挂着 10.255.x.x（本 OLT 家族组播/OMCI 网段）→ 取该 VID。
+#        实证：.201 = pon_50_0_1 (10.255.0.3/16)；同族 XG .196 同网段。
+#        ⚠ 过滤 169.254 link-local（与 4b 同因）；pon_46_0_1 那种 10.80.x 语音/网管网段
+#          天然不匹配，不会误选。
+#     2) 硬件活动表项：mtk_igmp_hwnat1 里出现过的 vid（有 join 后才有，冷启动可能为空）。
+#   都没有 → return 1，由调用方按模式回落（xgpon|xgspon=43，其余=50）。
+# ---------------------------------------------------------------------------
+mcast_vid_autodetect() {
+	local _d _n _v _ip
+	for _d in /sys/class/net/pon_*_*_*; do
+		[ -e "$_d" ] || continue
+		_n=${_d##*/}; _v=${_n#pon_}; _v=${_v%%_*}
+		case "$_v" in ""|*[!0-9]*|0) continue;; esac
+		_ip=$(ip -4 -o addr show dev "$_n" 2>/dev/null | awk '{print $4}' | grep -v '^169\.254\.' | head -1)
+		case "$_ip" in 10.255.*) echo "$_v"; return 0;; esac
+	done
+	# hwnat1 行格式按实机取证兼容两种：4 字段(idx vid grp src，.201 实测)取 $2；
+	# 9 字段(idx type mask vid grp src vendor is_1_N wifi，全量态)取 $4。表头/drop 段均非数字开头，天然排除。
+	_v=$(awk '$1 ~ /^[0-9]+$/ { if ($3 ~ /^[0-9]+\./ && $2 ~ /^[0-9]+$/) {print $2; exit}
+	                         if ($5 ~ /^[0-9]+\./ && $4 ~ /^[0-9]+$/) {print $4; exit} }' \
+		/proc/tc3162/mtk_igmp_hwnat1 2>/dev/null)
+	case "$_v" in ""|*[!0-9]*|0) return 1;; esac
+	echo "$_v"
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# ★ z33b（2026-09-28）：组播 VLAN 现场重算 —— 直达 Web/业务值，不再依赖 sync 搬运
+#   与 /usr/bin/xpon-iptv-sync **同一决策、现场重算**（sync 那份是落盘缓存，可能过期）：
+#     1) 首条 service_type=iptv + enable=1 + mcast=1 业务节的 network.<节>.mcast_vlan
+#        （业务级优先 —— 与 iptv.js 业务表单"留空=用全局参数"的语义一致）
+#     2) 全局 xg040.main.mcast_vlan（Web「全局参数」页直达值）
+#   都没有 → return 1，交给下一级（mcastfix.main.vid 人工兜底 → autodetect → 模式默认）。
+#   配合 xg040-ctl iptv_cfg_apply 的「保存并应用」（z34，OpenWrt 保存/应用分离）：页面点应用触发
+#   mcastfix restart，本函数重启时现场重取，值直达脚本，无须等 sync。
+# ---------------------------------------------------------------------------
+xg040_mcast_vlan_fresh() {
+	local _s _v
+	for _s in $(uci -q show network 2>/dev/null | sed -n 's/^network\.\([^.=]*\)=xpon_service$/\1/p'); do
+		[ "$(uci -q get network.$_s.service_type)" = "iptv" ] || continue
+		[ "$(uci -q get network.$_s.enable)" = "1" ] || continue
+		[ "$(uci -q get network.$_s.mcast)" = "1" ] || continue
+		_v=$(uci -q get network.$_s.mcast_vlan 2>/dev/null)
+		case "$_v" in ""|*[!0-9]*) continue ;; esac
+		echo "$_v"
+		return 0
+	done
+	_v=$(uci -q get xg040.main.mcast_vlan 2>/dev/null)
+	case "$_v" in ""|*[!0-9]*) return 1 ;; esac
+	echo "$_v"
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# ★ z33：uci -> 全局（start_service 与 deferred_up 共用）
+#   变量名保持与旧版逐字一致（enabled/parent/vid/ipaddr/respawn/igmpver/querier/pbit/mif），
+#   免得 repack31 里那批字面量守卫（`|| igmpver=2`、`mif="pon_${vid}_${pbit}_1"`）失效。
+# ---------------------------------------------------------------------------
+mcast_cfg_load() {
+	enabled=$(mcfg enabled); [ -n "$enabled" ] || enabled=1
+	parent=$(mcfg parent);   [ -n "$parent" ] || parent=veip0
+	# ★ z33/z33b：vid 取值链（每一级命中都记日志，改值不生效时先看这里）：
+	#   ① 现场重算（业务级 > Web 全局参数，与 sync 同决策）—— z33b 直达层
+	#   ② mcastfix.main.vid —— 人工 uci 兜底 / sync 历史缓存（.196 手工配的 43 在这层）
+	#   ③ autodetect —— 活口 10.255.x 承载口 / hwnat1 活动表项
+	#   ④ 模式默认（xgpon|xgspon=43，其余=50）
+	vid_src=""
+	vid=$(xg040_mcast_vlan_fresh) && vid_src="uci xg040.main.*（Web/业务值直达）" || vid=""
+	if [ -z "$vid" ]; then
+		vid=$(mcfg vid)
+		case "$vid" in ""|*[!0-9]*) vid="" ;;
+			*) vid_src="uci mcastfix.main.vid（人工兜底）" ;; esac
+	fi
+	if [ -z "$vid" ]; then
+		vid=$(mcast_vid_autodetect) && vid_src="自动推导（活口/硬件表）" || vid=""
+	fi
+	if [ -z "$vid" ]; then
+		case "$(pon_family)" in
+			xgpon|xgspon) vid=43 ;;
+			*)            vid=50 ;;
+		esac
+		vid_src="模式默认（建议 uci set mcastfix.main.vid 固化）"
+	fi
+	log "vid=$vid（来源: $vid_src）"
+	ipaddr=$(mcfg ipaddr);   [ -n "$ipaddr" ] || ipaddr=10.255.0.3/16
+	respawn=$(mcfg respawn); [ -n "$respawn" ] || respawn=1
+	# ★ 2026-09-23：igmpversion / is_querier 原先写死在下面第 6/6b 步，现改为 uci 落盘
+	#   （/etc/config/mcastfix），留空回落内建默认 —— 换 OLT 不用改脚本。
+	igmpver=$(mcfg igmpversion); [ -n "$igmpver" ] || igmpver=2
+	querier=$(mcfg is_querier);  [ -n "$querier" ] || querier=1
+	# ★ z58：LAN 侧 IGMP 查询器（igmpproxy）+ 常驻看门狗 开关（默认都开）
+	igmpgwy=$(mcfg igmpproxy); [ -n "$igmpgwy" ] || igmpgwy=1
+	wdog=$(mcfg watchdog);     [ -n "$wdog" ]     || wdog=1
+	pbit=$(mcfg pbit);       [ -n "$pbit" ]    || pbit=0
+	mif="pon_${vid}_${pbit}_1"      # z20 统一名（用户可见）
+	MIF_PARENT=$parent              # helper（veip0_reup / vlan_dev_add）要用
+}
+
+# 设备节点 + 组播数据搬运模块（失败不阻塞；两条路径都要）
+mcast_modules() {
+	# 1) igmpdrv 设备节点（sysdrvs_modules.sh 在 Pro_id=00 时整段跳过 → 这里兜底补节点）
+	#    ⚠ 只补节点，不代厂商 insmod kigmp.ko —— Pro_id=00 时它**故意不加载**，
+	#       我们不去推翻这个决定；igmpd 本身也不用这个节点（二进制里没有 igmpdrv 串）。
+	[ -e /dev/igmpdrv ] || mknod /dev/igmpdrv c 75 2 2>/dev/null
+
+	# 2) 组播数据搬运模块（失败不阻塞）
+	# [removed 2026-11-20] mtk_xpon_multicast.ko (gmf 原厂不使用，R4 模块不兼容 gmf 内核)
+	# lsmod 2>/dev/null | grep -q "^mtk_xpon_multicast" || \
+	# 	insmod /lib/modules/mtk_xpon_multicast.ko 2>/dev/null
+}
+
+ig_run() { LD_LIBRARY_PATH="$XP_VLIB" /sbin/igmpdbg "$@" >/dev/null 2>&1; }
+
+# ---------------------------------------------------------------------------
+# ★ z33：XGPON/XGSPON 芯片组播数据面补表（模式门控 —— 见文件头 z33 差异取证）
+#   · 仅 xgpon|xgspon 执行；xepon/gpon 直接 return 0（XE 是泛洪模型，出厂即通，
+#     .201 实测 mc_vlan_list 全空照样正常 —— 碰芯片表反而可能把泛洪改坏）。
+#   · 守卫：/proc/tc3162/ecnt_multicast_mc_vlan_list 已含 vid ⇒ 数据面已编程
+#     （igmpdbg store 落盘过，重启仍在）⇒ 跳过，防每轮回刷。
+#     注意不能拿 mtk_mc_fwd_entry 的 "IGMP Snooping: on" 当守卫 —— .201（XE）上它
+#     显示 on 但 mc_vlan_list 是空的，那个开关≠mcastVid 已编程。
+#   · 命令与 2026-09-27 .196 真机打通版（mcastfix_adaptive.sh）同序同参
+#     （仅去掉调适用的 set_igmp_log_level）：dp_init → onu/port_type → set_mc_vlan all
+#     → 32 口 set_intf_ds_mcast_vlan → LAN 1-4 口 set_vlan_action 去外层标签(mode 1)
+#     → snooping on（+fwd_entry 直写兜底）→ proxy → store all。
+# ---------------------------------------------------------------------------
+xg_chip_mcast_program() {
+	local _v=$1 _p
+	case "$(pon_family)" in xgpon|xgspon) ;; *) return 0 ;; esac
+	case "$_v" in ""|*[!0-9]*) log "⚠ 芯片数据面：vid 非法($_v)，跳过"; return 1 ;; esac
+	[ -x /sbin/igmpdbg ] || { log "⚠ /sbin/igmpdbg 不存在，跳过芯片数据面"; return 1; }
+	if grep -qE "(^|[^0-9])$_v([^0-9]|\$)" /proc/tc3162/ecnt_multicast_mc_vlan_list 2>/dev/null; then
+		log "芯片组播 VLAN $_v 已在 mc_vlan_list，数据面已就绪，跳过"
+		return 0
+	fi
+	log "XGPON 芯片组播数据面未编程（mc_vlan_list 无 $_v）→ 开始补 (vid=$_v)"
+	ig_run dp_init
+	ig_run set_onu_type hgu
+	for _p in 1 2 3 4; do ig_run set_port_type "$_p" hgu; done
+	ig_run set_mc_vlan all "$_v"
+	_p=0; while [ "$_p" -lt 32 ]; do
+		ig_run set_intf_ds_mcast_vlan "$_p" "$_v"
+		_p=$((_p + 1))
+	done
+	for _p in 1 2 3 4; do ig_run set_vlan_action "$_p" 1 1 "$_v" 0; done
+	ig_run set_globe_snooping igmp enable
+	[ -w /proc/tc3162/mtk_mc_fwd_entry ] && echo snooping 1 > /proc/tc3162/mtk_mc_fwd_entry 2>/dev/null
+	ig_run set_proxy igmp enable
+	ig_run store all
+	log "XGPON 芯片组播数据面已补 (vid=$_v)：mc_vlan + 32口 DS + LAN 去标签 + snooping + proxy + store"
+}
+
+# ---------------------------------------------------------------------------
+# ★ z35：hwnat1 「活的 FORWARD 项」检测 —— 打通态签名（09-27/09-28 实机双取证）：
+#     10960  0x2  0x2  43  238.1.79.32  61.191.192.101  0x2  0  0
+#   即 9 字段行 $1=索引 $2=type(0x2) $3=mask(端口位图) $7=vendor_mask。
+#   4 字段行（drop 区/简化显示）$2=vid 是纯数字，天然不匹配。
+#   有此行 = 某频道 join 已被硬件放行 = 数据面正常。
+#   ★ z58（2026-09-29）修正：**mask 不是恒定 0x2** —— 它是目的端口位图，跟着接收端
+#     所在物理口走。09-29 .196 实测同一频道在 PC 换口后由 `0x2/0x2`(port1) 变成
+#     `0x1/0x1`(port0)。旧判据写死 `$3==0x2 && $7==0x2` ⇒ **正在看的时候也判成
+#     "无活动表项"** ⇒ 90s/240s 看门狗每轮白重编程一次芯片。
+#     改为：9 字段 + type==0x2 + **mask != 0x0**（0x0 才是"无目的口=被丢"）。
+# ---------------------------------------------------------------------------
+mcast_fwd_live() {
+	awk 'NF == 9 && $1 ~ /^[0-9]+$/ && $2 == "0x2" && $3 != "0x0" { found = 1; exit }
+	     END { if (found) exit 0; exit 1 }' /proc/tc3162/mtk_igmp_hwnat1 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------
+# ★ z36：igmpd 健康判据 —— 进程在 + ip_mr_vif 有数据行（VIF 注册成功）。
+#   只有进程但 VIF 空 = 半死态（09-28 XE 真机实测：cfgmgr 的 igmpd 死后 /tmp/igmprt.pid
+#   都没留下），与"进程死了"同等对待，都要补拉。
+# ---------------------------------------------------------------------------
+mcast_igmpd_healthy() {
+	pidof igmpd >/dev/null 2>&1 || return 1
+	awk 'NR > 1 && NF { found = 1; exit }
+	     END { if (found) exit 0; exit 1 }' /proc/net/ip_mr_vif 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------
+# ★ 2026-12-02 组播热修 C：igmpd 只能有一个实例。
+#   两个实例会抢 UDP 60000（OMCI_IGMPPROXY_PORT），后起的
+#   bind failure 秒死 → 看门狗再拉 → 死循环。
+#   起新实例前把残留收干净：先 TERM，5s 不退再 KILL。
+# ---------------------------------------------------------------------------
+mcast_igmpd_reap() {
+	local _pids _i
+	_pids=$(pidof igmpd 2>/dev/null)
+	[ -n "$_pids" ] || return 0
+	log "发现残留 igmpd（$_pids）→ 先收掉，避免抢 OMCI_IGMPPROXY_PORT(60000)"
+	kill $_pids 2>/dev/null
+	_i=0
+	while [ -n "$(pidof igmpd 2>/dev/null)" ] && [ "$_i" -lt 5 ]; do
+		_i=$((_i + 1)); sleep 1
+	done
+	if [ -n "$(pidof igmpd 2>/dev/null)" ]; then
+		log "残留 igmpd 5s 未退 → SIGKILL"
+		kill -9 $(pidof igmpd) 2>/dev/null
+		sleep 1
+	fi
+	mcast_fifo_clean
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# ★ 2026-12-02 热修 D：/configs/igmpv3dbgfifo 残留清理。
+#
+#   问题：igmpd 启动时在 /configs 下 mkfifo 这个 debug fifo，退出时**不删**；
+#   下次启动就报 `mkfifo: File exists`。非致命，但污染启动链。
+#
+#   热修 A 只在 mcast_iface_up 第 5 步清一次 —— 走"让位"路径时
+#   （igmpd 由 cfgmgr 拉起、mcastfix 不拉 igmpd）容易赶不上：
+#   本次真机就是 cfgmgr 的 igmpd 建了 fifo，mcastfix 那次 rm 已经过去了。
+#
+#   本次补成**所有入口都清**，但只在 igmpd **没在跑**时清 ——
+#   运行中的 igmpd 可能正持有这个 fifo，没必要动它（它也不会报错，
+#   报错只发生在启动那一刻）。
+#   ⚠ 调用点：mcast_iface_up（第 5 步，拉 igmpd 前）、start_service /
+#     deferred_up 开头、watchdog 每轮、stop_service、mcast_igmpd_reap。
+# ---------------------------------------------------------------------------
+mcast_fifo_clean() {
+	[ -n "$(pidof igmpd 2>/dev/null)" ] && return 0
+	[ -e /configs/igmpv3dbgfifo ] || return 0
+	rm -f /configs/igmpv3dbgfifo
+	log "清掉残留 /configs/igmpv3dbgfifo（igmpd 未运行）"
+	return 0
+}
+
+# ---------------------------------------------------------------------------
+# ★ z35：延迟补编程排程（后台一次性，90s / 240s 各一轮）
+#   · 排程代际文件 /tmp/mcastfix_rp.gen 去重：新排程 +1 并写进 /tmp/mcastfix_rp.pid，
+#     旧程持有的旧代际号与新值不符 → 自行退出（防 restart 堆积多个补编程）。
+#   · 每轮先 mcast_fwd_live：活表项在 ⇒ 数据面好，只记日志不重写芯片表。
+#   · 末尾兜底补拉 igmpd（procd respawn 正常时这行不触发）。
+#   · 变量（enabled/vid）来自排程时的 mcast_cfg_load，子 shell 原样继承。
+# ---------------------------------------------------------------------------
+mcast_reprogram_later() {
+	[ "$enabled" = "1" ] || return 0
+	case "$(pon_family)" in xgpon|xgspon) _is_xg=1 ;; *) _is_xg=0 ;; esac
+	_gen=$(( $(cat /tmp/mcastfix_rp.gen 2>/dev/null || echo 0) + 1 ))
+	echo "$_gen" > /tmp/mcastfix_rp.gen 2>/dev/null
+	(
+		exec 1000<&-
+		sleep 90
+		[ "$(cat /tmp/mcastfix_rp.pid 2>/dev/null)" = "$_gen" ] || exit 0
+		if [ "$_is_xg" = 1 ]; then
+			if mcast_fwd_live; then
+				log "z35 延迟补编程(90s)：hwnat1 已有活动转发表项，数据面正常，跳过"
+			else
+				log "z35 延迟补编程(90s)：hwnat1 无活动表项 → 重跑芯片编程 (vid=$vid)"
+				xg_chip_mcast_program "$vid"
+			fi
+		fi
+		# ★ z36：全模式 igmpd 健康看门狗（正中 XE 让位陷阱：cfgmgr 起的 igmpd 死后无人拉）
+		if ! mcast_igmpd_healthy; then
+			log "z36 延迟看门狗(90s)：igmpd 死亡/未注册 VIF → restart 补拉"
+			/etc/init.d/mcastfix restart
+			exit 0
+		fi
+		sleep 150
+		[ "$(cat /tmp/mcastfix_rp.pid 2>/dev/null)" = "$_gen" ] || exit 0
+		if [ "$_is_xg" = 1 ]; then
+			if mcast_fwd_live; then
+				log "z35 延迟补编程(240s)：hwnat1 已有活动转发表项，跳过"
+			else
+				log "z35 延迟补编程(240s)：仍无活动表项 → 再补一轮 (vid=$vid)"
+				xg_chip_mcast_program "$vid"
+			fi
+		fi
+		if ! mcast_igmpd_healthy; then
+			log "z36 延迟看门狗(240s)：igmpd 死亡/未注册 VIF → restart 补拉"
+			/etc/init.d/mcastfix restart
+		fi
+	) >/dev/null 2>&1 </dev/null &
+	echo "$_gen" > /tmp/mcastfix_rp.pid 2>/dev/null
+	log "z36 延迟看门狗已排程（90s/240s 各一轮，gen=$_gen；全模式查 igmpd，XG 另含芯片补编程）"
+}
+
+# ---------------------------------------------------------------------------
+# ★ z58（2026-09-29）：LAN 侧 IGMP 查询器（igmpproxy）——「播几分钟断流」的根因修复
+#   根因（09-29 .196 真机取证，全文见 memory/2026-09-29.md #12~#14）：
+#     LAN 段**没有任何 IGMP 查询器** ⇒ 主机（PC/机顶盒）只在点播瞬间发一次
+#     Membership Report，之后按 RFC 只应答查询 ⇒ **从不刷新** ⇒ 上游(OLT)侧成员
+#     关系约 429s 老化摘流；芯片同时把该组从 FORWARD 挪到 DROP（hwnat1 可见）⇒
+#     现象「播 ~7 分钟断、重点播又能看」，往复。
+#   厂商做法（原文取证）：igmprt.conf=`igmpversion 34/is_querier 1/upstream <局点IP>`；
+#     igmpproxy.conf=`phyint <上行> upstream` + `phyint br-lan downstream`
+#     ⇒ **厂商是用 igmpproxy 当 LAN 查询器**。/sbin/igmpproxy 本就在固件里（两层），
+#     此前只是没启、也没 conf。
+#   ⚠ igmpproxy 与 igmpd 抢内核 MRT 是**互斥**的（实测 `MC-Router API already in use`
+#     + 两条 `MRT_ADD_VIF; Errno(98)`）——igmpd 已占 ⇒ igmpproxy 只做「发查询 + 上游
+#     join」，数据面仍归芯片/igmpd。**这正是我们需要的那部分**；不要因为 MRT 报错就
+#     判它无效（铁律 10：报 fail ≠ 没作用）。
+#   ⚠ 配置按**运行态**生成到 /tmp（上行口用真实设备名），不落盘、不带局点值。
+# ---------------------------------------------------------------------------
+IGMPPROXY_CONF=/tmp/igmpproxy.conf
+
+mcast_igmpproxy_up() {
+	[ "$igmpgwy" = "1" ] || return 0
+	[ -x /sbin/igmpproxy ] || { log "⚠ /sbin/igmpproxy 不存在，跳过 LAN 查询器"; return 0; }
+	[ -n "$real" ] || { log "⚠ 组播口真实名未知，跳过 LAN 查询器"; return 0; }
+	{
+		echo "phyint $real upstream ratelimit 0 threshold 1"
+		echo "phyint br-lan downstream ratelimit 0 threshold 1"
+	} > "$IGMPPROXY_CONF"
+	pidof igmpproxy >/dev/null 2>&1 && return 0
+	# -d = 前台/调试（不 fork）⇒ nohup 起在后台；日志进 /tmp（块缓冲，别拿它当存活判据）
+	#
+	# ★ fd 继承修复（2026-10-07）：`1000<&-` 关闭 procd 锁 fd 的继承。
+	#   背景: rc.common 的 procd_lock 用 `exec 1000>lock; flock 1000` 持锁，
+	#   本函数在 rc.common 环境下跑 ⇒ igmpproxy 会**继承 fd 1000**。
+	#   igmpproxy 是常驻进程 ⇒ 锁永不释放 ⇒ 之后所有 rc.common 调用
+	#   (status/start/restart/reload) 的 `flock 1000` 永久阻塞在
+	#   locks_lock_inode_wait ⇒ 整个服务"没响应"。
+	#   实测(2026-10-07): flock -n 1000 返回 1, 持锁者含 igmpproxy。
+	#   只关继承, 不改任何业务逻辑。
+	LD_LIBRARY_PATH="$XP_VLIB" nohup /sbin/igmpproxy -d "$IGMPPROXY_CONF" \
+		1000<&- >/tmp/igmpproxy.log 2>&1 &
+	log "LAN 查询器 igmpproxy 已启动（upstream=$real downstream=br-lan）"
+}
+
+# ---------------------------------------------------------------------------
+# ★ z58：常驻轻量看门狗（默认每 60s 一轮；纯 /proc 读取 + pidof，无网络、无阻塞）
+#   ① igmpd 进程/VIF 不健康（z36 判据）→ 整链 restart（180s 冷却，防 restart 风暴）
+#   ② igmpproxy（LAN 查询器）不在 → 只补拉它，不动整链
+#   ③ 断流自愈：**曾**观测到活动转发项、现在没了 ⇒ 补一次（仅 XG：重编程芯片 +
+#      重启 igmpproxy 触发即时查询；300s 冷却）。只在"已经没流"时动作 ⇒
+#      绝不打扰正在观看的用户（有活动转发项时直接 return）。
+# ---------------------------------------------------------------------------
+WD_INTERVAL=60
+WD_COOLDOWN=180
+WD_HEAL_COOLDOWN=300
+FWD_STATE=/tmp/mcastfix_fwd.state
+
+# 距某个时间戳文件多少秒（文件不存在/无值 → 一个很大的数）
+mcast_wd_age() {
+	local _n
+	_n=$(cat "$1" 2>/dev/null)
+	case "$_n" in ""|*[!0-9]*) echo 999999; return ;; esac
+	echo $(( $(cut -d. -f1 /proc/uptime) - _n ))
+}
+
+mcast_watchdog_tick() {
+	# ★ 2026-12-02 热修 D：每轮清一次残留 fifo（igmpd 没在跑时才清）。
+	#   放在最前 —— 万一 igmpd 刚死，这一轮就清掉，赶在它下次被拉起之前。
+	mcast_fifo_clean
+
+	# ① igmpd 健康（进程 + VIF 注册）
+	if ! mcast_igmpd_healthy; then
+		if [ "$(mcast_wd_age /tmp/mcastfix_wd.restart)" -ge "$WD_COOLDOWN" ]; then
+			cut -d. -f1 /proc/uptime > /tmp/mcastfix_wd.restart
+			log "z58 看门狗：igmpd 死亡/未注册 VIF → 整链 restart"
+			/etc/init.d/mcastfix restart
+		else
+			log "z58 看门狗：igmpd 不健康，但距上次 restart 不足 ${WD_COOLDOWN}s，暂缓"
+		fi
+		return 0
+	fi
+
+	# ② LAN 查询器存活
+	if [ "$igmpgwy" = "1" ] && [ -x /sbin/igmpproxy ] && ! pidof igmpproxy >/dev/null 2>&1; then
+		log "z58 看门狗：igmpproxy 不在 → 补拉"
+		mcast_igmpproxy_up
+	fi
+
+	# ③ 断流自愈（仅 XG 芯片模型；XE 泛洪模型不碰芯片表）
+	case "$(pon_family)" in xgpon|xgspon) ;; *) return 0 ;; esac
+	if mcast_fwd_live; then
+		echo live > "$FWD_STATE"
+		return 0
+	fi
+	[ "$(cat "$FWD_STATE" 2>/dev/null)" = "live" ] || return 0
+	[ "$(mcast_wd_age /tmp/mcastfix_wd.heal)" -ge "$WD_HEAL_COOLDOWN" ] || return 0
+	cut -d. -f1 /proc/uptime > /tmp/mcastfix_wd.heal
+	echo gone > "$FWD_STATE"
+	log "z58 看门狗：转发项由 live 变无（疑似断流）→ 重编程芯片 + 重启 igmpproxy"
+	xg_chip_mcast_program "$vid"
+	[ -n "$(pidof igmpproxy)" ] && kill $(pidof igmpproxy) 2>/dev/null
+	mcast_igmpproxy_up
+}
+
+# procd 实例入口：常驻循环（进程死了由 procd respawn 拉起）
+# ★ 2026-12-02：加 /tmp/mcastfix_wd.alive 心跳。
+#   原来判断"看门狗是否在跑"只能看 /tmp/mcastfix_wd.restart|heal 与
+#   /tmp/mcastfix_fwd.state，而这三个**只在触发动作时才写** ⇒ 健康状态下
+#   一个都不存在，看着像没起来（12-02 真机就是这么误判的）。
+#   alive 每轮无条件刷新，内容是 "<uptime 秒> <pid>"，一眼可判。
+WD_ALIVE=/tmp/mcastfix_wd.alive
+
+watchdog_loop() {
+	mcast_cfg_load
+	[ "$enabled" = "1" ] || exec sleep 86400
+	if [ "$wdog" != "1" ]; then
+		log "z58 看门狗已禁用（mcastfix.main.watchdog=$wdog）"
+		exec sleep 86400
+	fi
+	log "z58 常驻看门狗启动（每 ${WD_INTERVAL}s 一轮，pid=$$；igmpd 健康 + igmpproxy 存活 + 断流自愈）"
+	echo "$(cut -d. -f1 /proc/uptime) $$" > "$WD_ALIVE" 2>/dev/null
+	while :; do
+		sleep "$WD_INTERVAL"
+		# 组播口真实名可能被重建 → 每轮重取（只读 /sys，很便宜）
+		real=$(pon_dev_find "$vid" "$pbit" 2>/dev/null) || real=""
+		mcast_watchdog_tick
+		echo "$(cut -d. -f1 /proc/uptime) $$" > "$WD_ALIVE" 2>/dev/null
+	done
+}
+
+# ---------------------------------------------------------------------------
+# 等父口 -> 建组播口 -> 取/配 IP -> 写 igmprt.conf -> 固化 force_igmp_version
+#   $1 = 等父口的秒数（快速路径 20 / 延迟路径 300）
+#   成功: 0，并把真实设备名与上游 IP 留在全局 real / upip（供日志与让位判断）
+#   失败: 1（**不**在这里决定要不要放弃 —— 那是调用方的事，见 z32 文件头）
+# ---------------------------------------------------------------------------
+mcast_iface_up() {
+	local _w=${1:-20} i realip
+
+	# 3) 等父接口：veip0 由原厂 PON 驱动建，正常情况下 S19 之后就有。
+	i=0
+	while [ ! -e "/sys/class/net/$parent" ] && [ "$i" -lt "$_w" ]; do
+		i=$((i + 1)); sleep 1
+	done
+	if [ ! -e "/sys/class/net/$parent" ]; then
+		log "父接口 $parent 未出现（已等 ${_w}s）"
+		return 1
+	fi
+
+	# 4) 组播口：★ z21 —— 走 pon-vlan 那套建口机制（按 PON 模式分支）。
+	#    用户可见名统一 pon_<vid>_<pbit>_1（z20 口径，两条路径同名）；
+	#    真实设备名由 pon_dev_find 反查（XGPON 上是 VOPI，EPON 上是 8021q 子口）。
+	#    只建口 + up，不做任何路由 / WAN 配置。
+	#    ★ 后续（取 IP / force_igmp_version / igmpd 上游）一律用 **真实设备名 $real**。
+	real=$(pon_dev_find "$vid" "$pbit" 2>/dev/null) || real=""
+	if [ -n "$real" ]; then
+		log "组播口 $real 已存在（用户可见名 $mif），复用不重建"
+	else
+		if is_vopi_mode; then
+			vlan_dev_add "$mif" "$vid" "$pbit" \
+				&& log "组播口 $mif 建好（$(vlan_dev_mech), vid=$vid pbit=$pbit）" \
+				|| log "⚠ 建组播口 $mif 失败（$(vlan_dev_mech), vid=$vid）"
+		else
+			ip link add link "$parent" name "$mif" type vlan id "$vid" 2>/dev/null \
+				&& log "组播口 $mif 建好（$(vlan_dev_mech), vid=$vid）" \
+				|| log "⚠ 建组播口 $mif 失败（$(vlan_dev_mech), vid=$vid）"
+			ip link set "$mif" mtu 2000 up 2>/dev/null
+		fi
+		real=$(pon_dev_find "$vid" "$pbit" 2>/dev/null) || real="$mif"
+	fi
+	ip link set dev "$real" up 2>/dev/null
+	veip0_reup
+	if [ ! -e "/sys/class/net/$real" ]; then
+		log "⚠ 组播口 $real 仍不存在（$(vlan_dev_mech)）"
+		return 1
+	fi
+
+	# 4b) ★ 上行口 IP：**优先取接口上的实际地址**（2026-09-22 按用户要求改）。
+	#     原厂 cfgmgr / 板型配置可能已经把 IP 配在 veip0.50 上了，那就直接用它的 ——
+	#     不写死、不硬塞，换设备 / 换 OLT / 换局端都不用改配置。
+	#     只有接口上确实没有 IP 时，才用 uci mcastfix.main.ipaddr 兜底配一个 dummy。
+	#     ⚠ 必须过滤 169.254.x.x（link-local）—— 否则会拿一个假地址当 upstream，
+	#       igmpd 照样起不来，而且现象和"没配"一样难查。
+	realip=$(ip -4 -o addr show dev "$real" 2>/dev/null | awk '{print $4}' | grep -v '^169\.254\.' | head -1)
+	if [ -n "$realip" ]; then
+		upip="${realip%%/*}"
+		log "上行口 $real 已有实际 IP：$realip → upstream=$upip"
+	else
+		ip addr add "$ipaddr" dev "$real" 2>/dev/null
+		upip="${ipaddr%%/*}"
+		log "上行口 $real 无 IP，用 uci ipaddr 兜底：$ipaddr → upstream=$upip"
+	fi
+
+	# 5) igmpd 的输入文件。igmpstaticroute 空 = 无静态组。
+	mkdir -p /configs 2>/dev/null
+	: > "$STATIC"
+	# ★ 2026-12-02 组播热修 A：igmpd 启动前清残留 debug fifo。
+	#   /configs/igmpv3dbgfifo 存在时 igmpd 报 "mkfifo: File exists"，
+	#   非致命但污染启动链，脚本原先从不清它。
+	#   ★ 热修 D（同日）：改为 mcast_fifo_clean（只在 igmpd 没在跑时清），
+	#     并在 start_service / deferred_up / watchdog / stop_service 也调，
+	#     覆盖"让位路径 cfgmgr 自己拉 igmpd"那条赶不上的缺口。
+	mcast_fifo_clean
+	# ★ 2026-12-02 组播热修 B：igmpsys.conf 不能是空文件
+	#   （igmpproxy 报 "Config file was empty" 后退出）。
+	#   缺失/为空才写默认，非空保留厂商原始内容。
+	if [ ! -s "$SYSCONF" ]; then
+		{
+			echo "igmpversion $igmpver"
+			echo "is_querier $querier"
+			echo "upstream $upip"
+		} > "$SYSCONF"
+		log "igmpsys.conf 缺失/为空 → 写入默认（igmpversion=$igmpver is_querier=$querier upstream=$upip）"
+	fi
+
+	# 6) 主配置。★ upstream 必须是**上行接口的 IP**（见文件头取证），不是接口名。
+	#    这个 IP 来自第 4b 步：优先是接口上的实际地址，兜底才是 uci ipaddr。
+	#    每次开机重刷一遍：既纠正历史误写的接口名，也抵消 cfgmgr 用自己 %s 的覆盖。
+	{
+		echo "igmpversion $igmpver"
+		echo "is_querier $querier"
+		echo "upstream $upip"
+	} > "$CONF"
+
+	# 6b) ★ 内核侧强制 IGMP 版本（上行口）。必须在 igmpd 起来之前设好。
+	#     只动上行口，不动 all/default。
+	#     值取 uci mcastfix.main.igmpversion（默认 2）—— 本 OLT 只认 v2：
+	#     该值默认 0 时内核按 v3 发报告，OLT 不理；置 2 后立刻推流。
+	if [ -e "/proc/sys/net/ipv4/conf/$real/force_igmp_version" ]; then
+		echo "$igmpver" > "/proc/sys/net/ipv4/conf/$real/force_igmp_version" 2>/dev/null
+		log "force_igmp_version($real)=$(cat /proc/sys/net/ipv4/conf/$real/force_igmp_version 2>/dev/null)"
+	else
+		log "⚠ 没有 /proc/sys/net/ipv4/conf/$real/force_igmp_version，跳过"
+	fi
+
+	# 6c) ★ z58：LAN 侧 IGMP 查询器（igmpproxy）—— 缺它 ⇒ 主机不刷新 ⇒ 上游 ~429s 老化摘流
+	mcast_igmpproxy_up
+
+	return 0
+}
+
+start_service() {
+	mcast_cfg_load
+	[ "$enabled" = "1" ] || { log "disabled by uci (mcastfix.main.enabled=$enabled)"; return 0; }
+
+	# ★ 2026-12-02 热修 D：入口先清一次残留 fifo（覆盖让位路径 ——
+	#   cfgmgr 自己拉 igmpd 时不会经过 mcast_iface_up 那次 rm）。
+	mcast_fifo_clean
+
+	mcast_modules
+
+	# ★ z33：XG/XGS 才补芯片组播数据面（XE 模式下此函数第一行就按门控返回）
+	#   放在建口/igmpd 之前：数据面就位后，PC 一发 join 硬件就能放行，不用等代理链。
+	xg_chip_mcast_program "$vid"
+
+	# ★ z35/z36：开机早期芯片编程可能静默失败（XG 黑屏根因）+ cfgmgr 的 igmpd 死后
+	#   无人拉（XE 让位陷阱根因）→ 排程 90s/240s 看门狗：XG 补芯片编程（有活表项则跳过），
+	#   全模式检查 igmpd 健康（进程 + VIF 注册），不健康自动 restart 补拉。
+	mcast_reprogram_later
+
+	# ★ z58：常驻轻量看门狗（procd 实例 ⇒ 进程死了会被 respawn）。放在这里 ⇒ 三条路径
+	#   都会走到（含"让位"路径）：让位前先把看门狗立起来，cfgmgr 那个 igmpd 死了
+	#   60s 内就会被拉回，不再有"无人拉"的死角。
+	if [ "$wdog" = "1" ]; then
+		procd_open_instance
+		# ★ fd 继承修复(2026-10-07): watchdog_loop 是常驻进程, 必须关掉 procd 锁 fd 继承,
+		#   否则它一直持有 flock 1000 => 后续 status/start/restart 全部永久阻塞。
+		procd_set_param command /bin/sh -c 'exec 1000<&-; exec /etc/init.d/mcastfix watchdog_loop'
+		procd_set_param env LD_LIBRARY_PATH="$VLIB:/lib:/usr/lib"
+		procd_set_param respawn 3600 5 0
+		procd_close_instance
+	fi
+
+	# 快速路径：父口通常已在（本服务 S99，原厂栈 S19 就起了）
+	if mcast_iface_up 20; then
+		:
+	else
+		# ★ z32：父口未就绪 / 建口失败 ⇒ **不再放弃**，把同一条链交给 procd 子进程，
+		#   在那里继续等 veip0（≤300s）再重跑；respawn 也会重跑整条链。
+		#   见文件头 z32 段（旧版 return 1 = igmpd 永不拉起，且 procd 救不了）。
+		log "父口未就绪/建口失败 → 延迟拉起（procd 子进程内继续等，≤300s）"
+		procd_open_instance
+		# ★ fd 继承修复(2026-10-07): 同上, deferred_up 也会 exec 成常驻 igmpd。
+		procd_set_param command /bin/sh -c 'exec 1000<&-; exec /etc/init.d/mcastfix deferred_up'
+		procd_set_param env LD_LIBRARY_PATH="$VLIB:/lib:/usr/lib"
+		if [ "$respawn" = "1" ]; then
+			procd_set_param respawn 3600 5 0
+		fi
+		procd_close_instance
+		return 0
+	fi
+
+	# 7) 让位：cfgmgr 那套 IGMP 逻辑（见头部注释）会自己 killall igmpd 再 `igmpd %s &`。
+	#    它 fork 出来的 igmpd **能跑** —— vendor boot 链（xg040-vendor-boot S19 -> rcS:67）
+	#    是全局 export 了 LD_LIBRARY_PATH 的，子进程继承得到；而 procd 是 PID 1 起的，
+	#    **没有**这个环境 —— 但 glibc 已 symlink 进 /lib（见头部），所以 procd 那份
+	#    不加也能跑；下面仍显式给，纯防御。
+	#    已经有一个实例在跑就让位，别两个 igmpd 去抢同一个 OMCI_IGMPPROXY_PORT
+	#    （二进制里是 "retry bind port number %d" / "bind OMCI_IGMPPROXY_PORT failure"）。
+	#    ⚠ 让位检查放在 6/6b 之后：配置与 sysctl 无论如何都要写对，否则那个在跑的
+	#       igmpd 下次重启又会读到错配置。
+	if pidof igmpd >/dev/null 2>&1; then
+		if mcast_igmpd_healthy; then
+			log "igmpd 已在运行且健康（多半是 cfgmgr 起的），本服务让位；配置与 force_igmp_version 已刷新"
+			return 0
+		fi
+		# ★ 2026-12-02 热修 C：有进程但 VIF 未注册 = 半死态，占着 60000 端口却不通。
+		#   旧行为直接让位 return 0 → 看门狗每 90s 判不健康又 restart → 互相空转。
+		#   收掉后自己重起，收敛为单实例。
+		log "igmpd 在跑但 VIF 未注册（半死态）→ 收掉重起"
+		mcast_igmpd_reap
+	fi
+
+	# 8) procd 拉起（glibc 件；LD_LIBRARY_PATH 为防御性，见头部注释）
+	procd_open_instance
+	# ★ fd 继承修复(2026-10-07): igmpd 经 procd fork 也会继承锁 fd, 一并关闭。
+	procd_set_param command /bin/sh -c 'exec 1000<&-; exec "$PROG" "$CONF"'
+	procd_set_param env LD_LIBRARY_PATH="$VLIB:/lib:/usr/lib"
+	if [ "$respawn" = "1" ]; then
+		procd_set_param respawn 3600 5 0
+	fi
+	procd_close_instance
+
+	log "igmpd started (upstream=$upip if=$real respawn=$respawn)"
+}
+
+# ---------------------------------------------------------------------------
+# ★ z32：延迟路径 —— 由 procd 以子进程身份运行（`mcastfix deferred_up`）。
+#   rc.common 是 source 本文件后再 `$action "$@"` ⇒ 这里能直接用上面所有 helper，
+#   **不需要**把 VOPI 建口逻辑抄第二份。
+#   与快速路径的唯一区别：等父口 300s（而不是 20s），且自己 exec igmpd。
+# ---------------------------------------------------------------------------
+deferred_up() {
+	mcast_cfg_load
+	[ "$enabled" = "1" ] || { log "disabled by uci (mcastfix.main.enabled=$enabled)"; return 0; }
+
+	# ★ 2026-12-02 热修 D：同快速路径，入口先清残留 fifo。
+	mcast_fifo_clean
+
+	mcast_modules
+
+	# ★ z33：同快速路径（延迟路径也在建口前补芯片数据面，XG 专用，XE 门控跳过）
+	xg_chip_mcast_program "$vid"
+
+	if mcast_iface_up 300; then
+		:
+	else
+		# 300s 还没起来 ⇒ 退出，让 procd respawn 过 5s 再重跑整条链（不是空转：
+		# 每轮都要先等 300s，不会刷日志）。
+		log "⚠ 延迟路径仍未能建好组播口，退出等 respawn 重试"
+		exit 1
+	fi
+
+	# 让位：与快速路径同款判断（配置与 force_igmp_version 已在上一步刷新）。
+	# ⚠ 让位后 **不能直接 exit 0** —— 那会让 procd 每 5s respawn 一次、刷满日志；
+	#   用一个长 sleep 占住实例，等下一轮 respawn（3600s 阈值）再来。
+	if pidof igmpd >/dev/null 2>&1; then
+		if mcast_igmpd_healthy; then
+			log "igmpd 已在运行且健康（多半是 cfgmgr 起的），本实例让位；配置与 force_igmp_version 已刷新"
+			exec sleep 86400
+		fi
+		# ★ 2026-12-02 热修 C：同快速路径 —— 半死态先收掉，不让它占 60000 端口。
+		log "igmpd 在跑但 VIF 未注册（半死态）→ 收掉重起"
+		mcast_igmpd_reap
+	fi
+
+	log "延迟拉起成功 (upstream=$upip if=$real)，exec igmpd"
+	exec "$PROG" "$CONF"
+}
+
+service_triggers() {
+	procd_add_reload_trigger mcastfix
+}
+
+# ---------------------------------------------------------------------------
+# ★ z58：停止时清理本服务起的后台件。igmpproxy 是 nohup 起的普通进程，procd 不管它，
+#   必须在这里收掉；看门狗本身是 procd 实例，procd 会收，无需处理。
+# ---------------------------------------------------------------------------
+stop_service() {
+	if [ -n "$(pidof igmpproxy)" ]; then
+		kill $(pidof igmpproxy) 2>/dev/null
+		log "LAN 查询器 igmpproxy 已停"
+	fi
+	# ★ 2026-12-02 热修 D：停止时把 debug fifo 一并清掉（igmpd 已停则必删）。
+	mcast_fifo_clean
+	return 0
+}

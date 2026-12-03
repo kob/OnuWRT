@@ -1,0 +1,106 @@
+#!/bin/sh /etc/rc.common
+#
+# xg040-lan-ip-guard —— LAN IP 变更守护 (2026-10-07)
+#
+# 为什么要有它（用户实测的两个问题）：
+#   ① 改 LAN IP 后必须手动重启 dnsmasq 客户端才拿到新网段的 IP
+#      —— 已在 init.d/dnsmasq 修：service_triggers 补 procd_add_reload_trigger "network"
+#         (原来只有 dhcp/system/relay，改 network.lan.ipaddr 不触发任何 trigger)。
+#         **本脚本只做兜底**：若补了 trigger 仍没生效(见下 ②)，才 reload 一次。
+#   ② 首次修改 LAN IP 后会自动恢复成 192.168.1.1
+#      —— 已排查 xg040-ctl / 原厂 lan.sh / config_generate / buildcheck.sh 的
+#         mount --bind，均**不写** network.lan ⇒ 不是它们干的。
+#         所以本服务**绝不做"改回默认值"的动作**，改成以 uci 为准重下发：
+#         uci 有值而运行态没有 ⇒ ifup 一次；运行态与 uci 不符 ⇒ 按 uci 重下发。
+#
+# ★ 设计铁律（2026-10-07 血泪教训，勿违反）：
+#   **永不硬编码 192.168.1.1**。所有动作只以 uci 持久层的值为准。
+#   不要加"开机强制纠正回默认值"的逻辑 —— 那会覆盖用户手动指定的值，
+#   典型反例(已撤回)：开机自动 uci delete dropbear.Interface + restart dropbear。
+#
+# 判定原则：一切以 **uci 持久层** 为准，绝不硬编码任何默认网段。
+#
+# START=96: 晚于 network(20) —— 此时 uci 已是最终值, 首次 ifup 已完成;
+#   早于 xg040-pon-stable(98)。ubus 通知型: /etc/init.d/xg040-lan-ip-guard restart 即刻复检。
+
+START=96
+STOP=01
+
+. /lib/functions.sh
+
+LAN_IF="${LAN_IF:-lan}"
+
+_mcfg() { uci -q get network."$LAN_IF"."$1" 2>/dev/null; }
+
+# 运行态实际 IP(去掉掩码与 /32 后缀, 只留 IPv4 主地址)
+_run_ip() {
+	local dev ip
+	dev=$(uci -q get network."$LAN_IF".device 2>/dev/null)
+	[ -n "$dev" ] || dev="$LAN_IF"
+	# ip -o addr 在本机 /sbin/ip(ip-tiny) 上不一定支持 -o, 用 ifconfig 兜底
+	ip=$(ifconfig "$dev" 2>/dev/null | awk '/inet addr:/{split($2,a,":"); print a[2]; exit}
+	                /inet /{split($2,a," "); print a[1]; exit}')
+	ip=${ip%%/*}; ip=${ip%% *}
+	echo "$ip"
+}
+
+_cfg_ip() { _mcfg ipaddr | sed 's|/.*||'; }
+
+_differs() {
+	local c r
+	c=$(_cfg_ip); r=$(_run_ip)
+	[ -n "$c" ] || return 1        # uci 没配 => 不管
+	[ -n "$r" ] || return 1        # 运行态没拿到 IP(接口没起) => 交给 ifup
+	[ "$c" != "$r" ] && return 0
+	return 1
+}
+
+# 只读提醒: dropbear 绑的正好是当前 LAN 设备、而改 IP 会影响它 ⇒ logger 一行
+# ⚠ 纯观察, **不改任何配置**(见文件头铁律)。
+_dropbear_hint() {
+	local hint_d hint_ip cur_ip
+	hint_d=$(uci -q get dropbear.@dropbear[0].Interface 2>/dev/null) || return 0
+	[ -n "$hint_d" ] || return 0
+	cur_ip=$(_run_ip)
+	hint_ip=$(uci -q get network."$hint_d".ipaddr 2>/dev/null)
+	[ -n "$hint_ip" ] || return 0
+	if [ "$hint_ip" = "$cur_ip" ]; then
+		logger -t xg040-lan-ip-guard \
+			"提示: dropbear 当前绑定 '${hint_d}'($cur_ip), 若修改该接口 IP 会导致 SSH 断开"
+	fi
+}
+
+start() {
+	local cfg run
+
+	cfg=$(_cfg_ip)
+	[ -n "$cfg" ] || { logger -t xg040-lan-ip-guard "network.$LAN_IF 未配 ipaddr, 跳过"; return 0; }
+
+	run=$(_run_ip)
+	logger -t xg040-lan-ip-guard "自检: uci=$cfg 运行态=${run:-<无>}"
+
+	if _differs; then
+		# uci 与运行态不一致 ⇒ 以 uci 为准重下发(只此一次, 不循环)
+		logger -t xg040-lan-ip-guard "运行态(${run:-无}) 与 uci($cfg) 不符 ⇒ 按 uci 重下发 ifup"
+		ifup "$LAN_IF" >/dev/null 2>&1 || {
+			logger -t xg040-lan-ip-guard "!! ifup $LAN_IF 失败, 保留现状不做强制回退"
+			return 0
+		}
+		sleep 2
+	fi
+
+	# 兜底①: uci 配了 ipaddr 但运行态就是拿不到 ⇒ reload dnsmasq 一次
+	# (dnsmasq 已加 network trigger, 这里只是"万一 trigger 没触发"的保险)
+	run=$(_run_ip)
+	if [ -z "$run" ] && [ -n "$cfg" ]; then
+		logger -t xg040-lan-ip-guard "运行态无 IP 但 uci 有($cfg) ⇒ reload dnsmasq 一次"
+		/etc/init.d/dnsmasq reload >/dev/null 2>&1
+	fi
+
+	_dropbear_hint
+	return 0
+}
+
+stop() { :; }
+restart() { stop; start; }
+reload() { start; }

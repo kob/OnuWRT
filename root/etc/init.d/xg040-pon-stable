@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# xg040-pon-stable —— PON 稳定看门狗(procd 托管)
+# 逻辑见 /usr/script/xg040-pon-stable.sh
+#
+# 顺序 START=98: 晚于 vlanif-restore(96)/network(20)/vendor-boot(19),
+#   早于 mcastfix(99)。此时 veip0 已建、PON 模式已固化, 正好做"最终稳定性兜底"。
+# 本服务为一次性(不 respawn): 跑到退出即止, 避免常驻占用。
+
+START=98
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/script/xg040-pon-stable.sh
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}

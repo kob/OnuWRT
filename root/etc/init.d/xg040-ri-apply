@@ -1,0 +1,134 @@
+#!/bin/sh /etc/rc.common
+# xg040-ri-apply —— 开机把 RI(mtd7) 的身份字段应用到 OpenWrt 侧
+#
+# 【本固件做两件事】
+#   ① 设备型号：LuCI 状态页「设备型号」取自 procd system board -> model ->
+#      /tmp/sysinfo/model（procd 每次实时 fopen，无缓存）。开机把 RI Mnemonic 写进去即可。
+#   ② [修复缺陷② 2026-10-01] PON 身份(SN/MAC/厂商)：运行态 SN 在某些冷启动/
+#      recovery 场景下会回退成 MTK 出厂默认(MTKG00000001)。根因是 gen_ri_conf.sh
+#      此前只被 --dry-run 用来读型号，**从没真正把 RI 真实 SN 写进 uci
+#      xpon.device.{gpon_sn,epon_sn,gpon_vendor_id,board_id,mnemonic}**，
+#      导致 OpenWrt 身份平面永远是空/默认。
+#      本修订在 start() 里**真正执行** gen_ri_conf.sh /dev/mtdblock7，使 uci 身份平面
+#      永远等于 RI 真值；并核验 SN 不是 MTK 默认，异常则告警（不擅自改写 mtd7）。
+#
+# 为什么不在 /lib/preinit/02_sysinfo：preinit 阶段 RI 靠 ri.ko 才读得到，而 vendor
+#   栈 S19 才起；但 /dev/mtdblock7 开机即有（内核注册），不依赖 ri.ko，所以 S15 即可。
+# 为什么用 gen_ri_conf.sh 而非抄偏移表：它复用了 RI-MTD7-FORMAT.md 的权威偏移表与
+#   结构校验（G984Serial 8 位 hex、MAC 合法），结构不符直接 exit 1，挡掉「RI 未烧/
+#   全 0xFF」的机器，避免把垃圾写进 uci。
+#
+# 顺序 START=15：早于 network(20)/uhttpd(50)，晚于 boot(10)。不依赖 xg040-vendor-boot(19)。
+
+START=15
+STOP=15
+
+VLIB=/opt/vendor/lib:/usr/vendor/lib:/rom/usr/vendor/lib:/lib:/usr/lib:/lib64
+
+# Mnemonic（设备型号）-> stdout；取不到返回 1
+ri_mnemonic() {
+	local m
+
+	# ① 直接解 /dev/mtdblock7（不依赖 ri.ko、不依赖 glibc）
+	if [ -x /usr/script/gen_ri_conf.sh ] && [ -b /dev/mtdblock7 ]; then
+		m=$(/usr/script/gen_ri_conf.sh /dev/mtdblock7 --dry-run 2>/dev/null \
+			| sed -n 's/^[[:space:]]*Mnemonic[[:space:]]*=[[:space:]]*//p' | head -1)
+		m=$(printf '%s' "$m" | tr -d ' \r\n\t')
+		case "$m" in
+			""|*[!A-Za-z0-9._-]*) : ;;
+			*) printf '%s' "$m"; return 0 ;;
+		esac
+	fi
+
+	# ② uci 镜像值（gen_ri_conf.sh 已写入）
+	m=$(uci -q get xpon.device.mnemonic 2>/dev/null | tr -d ' \r\n\t')
+	case "$m" in
+		""|*[!A-Za-z0-9._-]*) : ;;
+		*) printf '%s' "$m"; return 0 ;;
+	esac
+
+	# ③ ritool 直读（glibc 件，需要 ri.ko 已加载 —— S15 时多半还没，失败无害）
+	m=$(env LD_LIBRARY_PATH="$VLIB" /sbin/ritool get Mnemonic 2>/dev/null \
+		| sed -n 's/^the Mnemonic:[[:space:]]*//p' | head -1)
+	m=$(printf '%s' "$m" | tr -d ' \r\n\t')
+	case "$m" in
+		""|*[!A-Za-z0-9._-]*) return 1 ;;
+		*) printf '%s' "$m"; return 0 ;;
+	esac
+}
+
+# [修复缺陷②] 真正把 RI 身份写进 uci xpon.device.* （SN/MAC/厂商/型号）
+# 返回 0 表示成功写过；非 0 表示 RI 不可读（结构不符/未烧），交由 fallback。
+apply_ri_to_uci() {
+	[ -x /usr/script/gen_ri_conf.sh ] || { logger -t xg040-ri-apply "gen_ri_conf.sh 缺失, 跳过 uci 身份写入"; return 1; }
+	[ -b /dev/mtdblock7 ] || { logger -t xg040-ri-apply "/dev/mtdblock7 不存在, 跳过 uci 身份写入"; return 1; }
+	# 预建 xpon.device 段(带 type): /etc/config/xpon 默认只有 vlan 段,
+	# gen_ri_conf.sh 的 `uci set xpon.device.gpon_sn=...` 因 section 无 type 会静默失败、
+	# 无法持久化(其"已写入"日志恒真打印, 不可信)。先确保段存在再写。
+	uci -q get xpon.device >/dev/null 2>&1 || uci set xpon.device=device
+	uci commit xpon
+	/usr/script/gen_ri_conf.sh /dev/mtdblock7 >/tmp/ri_apply.log 2>&1
+	local rc=$?
+	if [ "$rc" = "0" ]; then
+		logger -t xg040-ri-apply "gen_ri_conf.sh 已把 RI 身份写入 uci xpon.device.* (SN/MAC/厂商/型号)"
+	else
+		logger -t xg040-ri-apply "gen_ri_conf.sh 返回 $rc (RI 结构不符/未烧?), 详见 /tmp/ri_apply.log"
+	fi
+	return $rc
+}
+
+# [修复缺陷②] 核验运行态身份来源不是 MTK 出厂默认
+verify_not_mtk_default() {
+	local sn
+	sn=$(uci -q get xpon.device.gpon_sn 2>/dev/null | tr -d ' \r\n\t')
+	case "$sn" in
+		"") logger -t xg040-ri-apply "!! uci xpon.device.gpon_sn 为空: 运行态可能回退 MTK 默认, 请检查 RI/mtd7" ;;
+		MTKG*|mtkg*) logger -t xg040-ri-apply "!! uci SN=[$sn] 仍是 MTK 出厂默认, RI 未正确解析, 请检查 mtd7" ;;
+		*) logger -t xg040-ri-apply "uci SN=[$sn] (RI 派生, 非 MTK 默认) OK" ;;
+	esac
+}
+
+start() {
+	# [修复缺陷②] 优先把 RI 真实身份写进 uci（SN/MAC/厂商/型号）
+	apply_ri_to_uci
+	verify_not_mtk_default
+
+	# ★595（2026-11-05 真机取证）: DB Manufacturer 恒为 MTKG —— RI MfrID 没传进 DB。
+	#   根因: cfgmgr 反汇编无 fri 属性名（只有 ealgo），precfg 的
+	#   <Manufacturer v="" fri="MfrID"/> 的 fri 链路 cfgmgr 根本不处理,
+	#   v=""（空）不覆盖 → DB 保持 schema 默认 MTKG。原厂闭源固有行为。
+	#   （SerialNumber/OUI 正常: 走 act= 生成器与独立 OUI 逻辑, get_RI 链是通的。）
+	#   修法: cfgmgr 就绪后用 cfgcli 把 RI MfrID 回写 DB（后台等就绪, 不阻塞启动;
+	#   每次启动幂等回写同值, 首次启动 DB 空时是唯一真正灌进去的时机）。
+	(
+		for _i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 \
+			21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 \
+			41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60; do
+			cfgcli -g InternetGatewayDevice.DeviceInfo.Manufacturer >/dev/null 2>&1 && break
+			sleep 2
+		done
+		_mfr=$(sed -n 's/^MfrID[[:space:]]*=[[:space:]]*//p' /tmp/ri_apply.log 2>/dev/null | head -1 | tr -d ' \r\n\t')
+		[ -n "$_mfr" ] || { logger -t xg040-ri-apply "DB 回写跳过: ri_apply.log 无 MfrID"; exit 0; }
+		_cur=$(cfgcli -g InternetGatewayDevice.DeviceInfo.Manufacturer 2>/dev/null | sed 's/^[^=]*=//;s/[[:space:]]*$//')
+		[ "$_cur" = "$_mfr" ] && exit 0
+		export LD_LIBRARY_PATH=/opt/vendor/lib:/usr/vendor/lib:/lib:/usr/lib:$LD_LIBRARY_PATH
+		if cfgcli -s InternetGatewayDevice.DeviceInfo.Manufacturer "$_mfr" >/dev/null 2>&1; then
+			logger -t xg040-ri-apply "DB Manufacturer <- RI MfrID ($_mfr)（cfgmgr 不处理 fri=, 补写）"
+		else
+			logger -t xg040-ri-apply "DB Manufacturer 回写失败(cfgcli -s), 当前仍为 $_cur"
+		fi
+	) &
+
+	# 设备型号 -> /tmp/sysinfo/model（gen_ri_conf.sh 已写；这里兜底保证存在）
+	local m
+	m=$(ri_mnemonic) || {
+		logger -t xg040-ri-apply "RI 里读不到 Mnemonic，型号保持设备树值（/tmp/sysinfo/model 未改）"
+		return 0
+	}
+	mkdir -p /tmp/sysinfo 2>/dev/null
+	printf '%s' "$m" > /tmp/sysinfo/model
+	logger -t xg040-ri-apply "设备型号 -> /tmp/sysinfo/model = $m"
+	return 0
+}
+
+stop() { return 0; }

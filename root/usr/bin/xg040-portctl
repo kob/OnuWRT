@@ -1,0 +1,85 @@
+#!/bin/sh
+#
+# xg040-portctl —— LAN 物理口开关
+#
+# 口径与 /usr/bin/xg040-ctl 的 lan1..lan4 一致：
+#   lan1 = eth0 (2.5G HSGMII 独立 PHY)
+#   lan2 = eth1 (GSW Port2)
+#   lan3 = eth2 (GSW Port3)
+#   lan4 = eth3 (GSW Port4)
+#
+# 实现：ip link set <dev> up|down。
+#   - down 只让该 netdev 链路失效，**不删 br-lan 成员** ⇒ 恢复时 up 即可，不用重配桥。
+#   - 不做 gsw 寄存器操作：switch_port_map 里 1→-1（eth0 无 GSW 映射），
+#     混用两套接口会让"关一个口"变成"关一片口"。
+#
+# 用法：
+#   xg040-portctl apply              按 /etc/config/xg040-net 全量应用
+#   xg040-portctl set <section> <0|1>  改一个口（section = lan1..lan4）
+#   xg040-portctl status             输出 "<section> <device> <up|down> <enabled>"
+#
+# 触发点：/etc/init.d/xg040-portctl (S22) / LuCI 网络安全页
+
+CFG=xg040-net
+
+_sections() {
+	# section 声明行可能是 `pkg.sec=port`（真 uci）或带引号（部分实现），两种都认
+	uci -q show "$CFG" 2>/dev/null | sed -n "s/^$CFG\.\([^.=]*\)=port'\?$/\1/p"
+}
+
+_apply_one() {
+	__s=$1
+	__dev=$(uci -q get "$CFG.$__s.device" 2>/dev/null)
+	__en=$(uci -q get "$CFG.$__s.enabled" 2>/dev/null)
+	[ -n "$__dev" ] || return 0
+	[ -d "/sys/class/net/$__dev" ] || return 0
+
+	if [ "$__en" = "0" ]; then
+		ip link set "$__dev" down 2>/dev/null
+	else
+		ip link set "$__dev" up 2>/dev/null
+	fi
+}
+
+cmd_apply() {
+	for __s in $(_sections); do
+		_apply_one "$__s"
+	done
+}
+
+cmd_set() {
+	__s=$1
+	__v=$2
+	case "$__s" in ''|*[!a-zA-Z0-9_]*) echo "bad section" >&2; return 1 ;; esac
+	case "$__v" in 0|1) ;; *) echo "bad value (0|1)" >&2; return 1 ;; esac
+	uci -q get "$CFG.$__s" >/dev/null 2>&1 || { echo "no such section: $__s" >&2; return 1; }
+	uci -q set "$CFG.$__s.enabled=$__v"
+	uci -q commit "$CFG"
+	_apply_one "$__s"
+}
+
+cmd_status() {
+	for __s in $(_sections); do
+		__dev=$(uci -q get "$CFG.$__s.device" 2>/dev/null)
+		__en=$(uci -q get "$CFG.$__s.enabled" 2>/dev/null)
+		[ -n "$__en" ] || __en=1
+		if [ -r "/sys/class/net/$__dev/operstate" ]; then
+			__st=$(cat "/sys/class/net/$__dev/operstate" 2>/dev/null)
+		else
+			__st=none
+		fi
+		echo "$__s $__dev $__st $__en"
+	done
+}
+
+case "$1" in
+	apply)  cmd_apply ;;
+	set)    cmd_set "$2" "$3" ;;
+	status) cmd_status ;;
+	*)
+		echo "usage: xg040-portctl {apply|set <lan1..lan4> <0|1>|status}" >&2
+		exit 1
+		;;
+esac
+
+exit 0

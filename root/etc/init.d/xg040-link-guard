@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+#
+# xg040-link-guard — LOS 自动恢复守护 (procd 托管)
+#
+# 范式照抄 etc/init.d/xpon-epon-status (procd_open_instance + respawn):
+#   不用 nohup 后台拉 (会话结束进程会被清理), procd 托管不受会话影响且崩溃自动 respawn。
+# 用途: 光缆拔出后插回, 自动把 pon/veip0 口拉起来并逐级驱动恢复 (见 usr/bin/xg040-link-guard)。
+#
+# ★2026-11-17: START 与 rc.d 软链序号统一为 96 (排在 S96vlanif-restore 之后启动,
+#   这样守护起来时业务口首轮 ensure 已跑过, 不会与它并发拆建)
+START=96
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	procd_open_instance
+	procd_set_param command /usr/bin/xg040-link-guard
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 0
+	procd_set_param stderr 0
+	procd_close_instance
+}
