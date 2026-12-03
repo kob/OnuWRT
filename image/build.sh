@@ -71,9 +71,12 @@ step1_compile() {
 step2_repack_rootfs() {
   echo "=== STEP 2/3 整合 rootfs 并重新打包 ==="
   cd "$SDK"
-  # make package/install 按 .config 自动编译并安装所有选中包（含标准包+自研包）
+  # make package/install 按 .config 自动编译并安装所有选中包（含标准包+自研包）。
+  # 注意: opkg 内部安装顺序不可控，自研包与标准包的同名文件谁覆盖谁依赖 opkg 行为。
+  # 因此不依赖该顺序 —— 冲突裁决交给 resolve-conflicts.sh（在 build-rootfs.sh 内调用），
+  # 按 conflict-policy.conf 集中落地权威版本 + md5 校验，保证结果确定、可复现。
   make package/install
-  bash "$IMG/build-rootfs.sh"       # fixup + mksquashfs → rootfs.sqfs（40MB 槽内校验）
+  bash "$IMG/build-rootfs.sh"       # 冲突裁决 + fixup + mksquashfs → rootfs.sqfs（40MB 槽内校验）
   echo "STEP2 OK: $IMG/rootfs.sqfs"
 }
 

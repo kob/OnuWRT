@@ -29,32 +29,12 @@ done
 # [xg040] root_onu 根目录有实体 /overlay 空目录，blob 包不带空目录导致丢失；
 # squashfs 只读，preinit 阶段 mkdir /overlay 失败 -> mount -t ubifs .../overlay 失败
 # -> rootfs_data overlay 不生效、根不可写。打包前补建（对齐权威源 root_onu）。
+# [冲突裁决] 自研包 vs imm 标准包的所有冲突文件统一由 conflict-policy.conf 声明，
+#   经 resolve-conflicts.sh 集中裁决 + md5 校验，替代原先散落的硬编码 cp。
+#   原 6 处 cp（mount_root/firstboot/platform.sh/79_xg040_ubi/mtd-musl/onu-config-restore）
+#   与 baseline/etc 17 项配置快照全部登记在清单中，任一缺失/版本错即中止打包。
 mkdir -p "$R/overlay"
-# [xg040] 定制 mount_root（xg040 ubifs 挂载逻辑，带 [xg040-mount] 日志）：
-#   fstools 包会装标准二进制版 /sbin/mount_root，会顶掉定制版导致 overlay 挂不上；
-#   package/install 完成后用 xg040-fixup 版覆盖回来。
-cp -a "$SDK/image/xg040-fixup/mount_root" "$R/sbin/mount_root"
-# [xg040 v31] 恢复出厂 firstboot：标准 base-files 的 firstboot=jffs2reset 会整卷擦
-# rootfs_data（含未打包热修），改为只删 /overlay/upper/* 的安全版。
-cp -a "$SDK/image/xg040-fixup/firstboot" "$R/sbin/firstboot"
-
-# [xg040 1201] Web 升级适配 platform.sh（FIT 校验/拆段刷写安全版）：target 层
-#   base-files 会在 package/install 时把旧版顶回 build_dir，此处覆盖回新版。
-cp -a "$SDK/target/linux/armsr/base-files/lib/upgrade/platform.sh" "$R/lib/upgrade/platform.sh"
-# [xg040 1201] 79_xg040_ubi 新版（chainloader 5 分区 data 分支为超集，7 分区行为不变）。
-cp -a "$SDK/package/onu-vendor-blob-base/files/lib/preinit/79_xg040_ubi" "$R/lib/preinit/79_xg040_ubi"
-# [xg040 1201c] musl 版 mtd：stage2 ramfs 里 glibc vendor mtd 跑不动（缺 /opt/vendor 库），
-#   升级写入全程假死。musl 版连同依赖(ldd)可被 install_bin 拷入 RAM 根，platform.sh 改用它。
-cp -a "$SDK/image/xg040-fixup/mtd-musl" "$R/sbin/mtd-musl"
-chmod 755 "$R/sbin/mtd-musl"
-
-# [xg040 v31] 干净初始态配置快照 + 应急回填工具：
-#   把调好的默认配置固化到只读 squashfs（pivot 后落 /rom），插件在 upper 上
-#   怎么改都污染不到基线。应急时用 /sbin/onu-config-restore 从 /rom 精准回填
-#   单个/全部配置（不碰 host key 和其它 upper 热修，与 firstboot 互补）。
-mkdir -p "$R/usr/share/onu/config-baseline"
-cp -a "$SDK/image/xg040-fixup/baseline/etc" "$R/usr/share/onu/config-baseline/"
-cp -a "$SDK/image/xg040-fixup/onu-config-restore" "$R/sbin/onu-config-restore"
+bash "$IMG/resolve-conflicts.sh"
 
 # [xg040] 版本号自动生成：按编译选型(MODEL / .config 激活的型号 blob)拼出
 #   OnuWRT R<日期>-<芯片>-<厂家>-<型号>，写进两个戳。必须在 package/install 之后
