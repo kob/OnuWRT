@@ -1,0 +1,16 @@
+--- a/libfstools/partname.c
++++ b/libfstools/partname.c
+@@ -1,6 +1,13 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "common.h"
++
++/* musl: basename(const char *) GNU variant is not declared. */
++static char *fs_basename(const char *p) {
++	const char *s = strrchr(p, '/');
++	return (char *)(s ? s + 1 : p);
++}
++#define basename(p) fs_basename(p)
+ 
+ #define BUFLEN 64
+ 

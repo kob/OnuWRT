@@ -53,7 +53,24 @@ MODEL=${MODEL:-xg040g}
 export MODEL
 bash "$SDK/image/gen-version.sh"
 rm -f "$IMG/rootfs.sqfs"
-mksquashfs "$R" "$IMG/rootfs.sqfs" -comp xz -b 131072 -all-root -noappend -quiet
+# [xg040] 40MB 槽位瘦身的排除清单：XG040(EN7572A/AN7581) 只有以太口 + PON，
+# 没有 WiFi / 没有 NFS / 没有 Intel-Marvell-AWS 网卡。主线 .config 默认选入的这些
+# kmod 在 blob 里也带了一份 vendor 驱动，全部用不到且压完仍占 ~8MB，超出 40MB 槽。
+# 用 mksquashfs -e 在打包阶段排除（不改 SDK 源码、可逆）。
+EXCLUDE_OPTS=""
+for e in \
+  lib/modules/mt7916_ap.ko lib/firmware/WIFI_RAM_CODE_MT7916.bin \
+  lib/modules/6.6.23/mac80211.ko lib/modules/6.6.23/cfg80211.ko \
+  lib/modules/6.6.23/ath9k.ko lib/modules/6.6.23/ath9k_hw.ko lib/modules/6.6.23/ath.ko \
+  lib/modules/6.6.23/kernel/net/sunrpc lib/modules/6.6.23/kernel/fs/nfs \
+  lib/modules/6.6.23/e1000e.ko lib/modules/6.6.23/rvu_af.ko lib/modules/6.6.23/rvu_nicpf.ko \
+  lib/modules/6.6.23/stmmac.ko lib/modules/6.6.23/nicvf.ko lib/modules/6.6.23/ena.ko \
+  lib/modules/mt_whnat_7916.ko lib/modules/air_en8811h.ko lib/modules/mtk_xpon_multicast.ko
+do
+  EXCLUDE_OPTS="$EXCLUDE_OPTS -e $e"
+done
+# shellcheck disable=SC2086
+mksquashfs "$R" "$IMG/rootfs.sqfs" -comp xz -b 131072 -all-root -noappend -quiet $EXCLUDE_OPTS
 python3 - "$IMG/rootfs.sqfs" "$SLOT" <<'PY'
 import sys, struct
 p, slot = sys.argv[1], int(sys.argv[2],16)

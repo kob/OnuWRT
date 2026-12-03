@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+START=18
+
+boot() {
+	start
+}
+
+start() {
+	[ -e /dev/ponvlan ] || mknod /dev/ponvlan c 215 0
+	chmod 666 /dev/ponvlan
+}
+
+stop() {
+	:
+}

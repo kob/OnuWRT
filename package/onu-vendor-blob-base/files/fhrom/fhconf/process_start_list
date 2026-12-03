@@ -10,7 +10,6 @@ eventmgr,ready:[true],cmd:[eventmgr &],depends[cfgmgr],priority[0];
 peripheral,ready:[false],cmd:[peripheral &],depends[cfgmgr,logmgr],priority[0];
 link_detection,ready:[flase],cmd:[link_detection &],depends[cfgmgr,logmgr],priority[0];
 secmgr,ready:[true],cmd:[/fhrom/bin/secmgr &],depends[cfgmgr,logmgr],priority[0];
-tr069,ready:[false],cmd:[tr069 -d /fhconf &],depends[cfgmgr,logmgr,secmgr],priority[1];
 start_pon_process,ready:[false],cmd:[/fhrom/fhshell/start_pon_process.sh &],depends[cfgmgr,logmgr,eventmgr],priority[0];
 lancc,ready:[false],cmd:[lancc &],depends[cfgmgr,logmgr],priority[0];
 usb_led,ready:[false],cmd:[/fhrom/fhshell/usb_led.sh &],depends[],priority[1];

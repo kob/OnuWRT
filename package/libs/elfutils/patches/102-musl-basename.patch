@@ -1,0 +1,21 @@
+--- a/lib/system.h
++++ b/lib/system.h
+@@ -36,6 +36,18 @@
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <string.h>
++
++/* musl: the GNU basename(const char *) that glibc declares in <string.h>
++   is not available; musl only has basename(char *) in <libgen.h>. Provide
++   a const-correct, non-mutating implementation for all elfutils callers. */
++#undef basename
++static inline char *
++__eu_basename (const char *name)
++{
++  const char *slash = strrchr (name, '/');
++  return (char *) (slash == NULL ? name : slash + 1);
++}
++#define basename(name) __eu_basename (name)
+ #include <stdarg.h>
+ #include <stdlib.h>
+ 

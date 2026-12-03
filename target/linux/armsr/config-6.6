@@ -338,3 +338,22 @@ CONFIG_XPS=y
 CONFIG_ZONE_DMA32=y
 # CONFIG_ACPI_FPDT is not set
 # CONFIG_ACPI_FFH is not set
+
+# XG040: struct module ABI align with vendor ko (this_module 0x4c0): +0x200
+CONFIG_PERF_EVENTS=y
+CONFIG_MODULES_TREE_LOOKUP=y
+CONFIG_KPROBES=y
+CONFIG_FUNCTION_ERROR_INJECTION=y
+# XG040: enable tracing config so struct module == vendor 0x4c0 (1216)
+# these add num_tracepoints/srcu/bpf_events/tracing fields to struct module
+CONFIG_TRACEPOINTS=y
+CONFIG_EVENT_TRACING=y
+CONFIG_TRACING=y
+CONFIG_TRACING_SUPPORT=y
+CONFIG_BPF_EVENTS=y
+CONFIG_PROBE_EVENTS=y
+CONFIG_UPROBE_EVENTS=y
+# XG040: kallsyms parity with vendor kernel (does not affect struct size)
+CONFIG_KALLSYMS_ALL=y
+# XG040: silence NEW syms pulled in by PERF_EVENTS=y (noninteractive syncconfig)
+# CONFIG_ARM_DMC620_PMU is not set

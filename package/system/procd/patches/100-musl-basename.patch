@@ -1,0 +1,19 @@
+--- a/trace/trace.c
++++ b/trace/trace.c
+@@ -26,6 +26,16 @@
+ #include <string.h>
+ #include <syslog.h>
+ #include <limits.h>
++
++/* musl: basename(const char *) is a GNU extension not declared by musl.
++   Provide a const-correct local implementation. */
++static char *
++eu_basename (const char *name)
++{
++  const char *slash = strrchr (name, '/');
++  return (char *) (slash == NULL ? name : slash + 1);
++}
++#define basename(name) eu_basename (name)
+ 
+ #ifndef PTRACE_EVENT_STOP
+ /* PTRACE_EVENT_STOP is defined in linux/ptrace.h, but this header

@@ -14,8 +14,9 @@ set_opt() {
 
 set_opt themes.Bootstrap /luci-static/bootstrap
 
-if [ "$PKG_UPGRADE" != 1 ] && [ $changed = 1 ]; then
-	set_opt main.mediaurlbase /luci-static/bootstrap
+if [ "$PKG_UPGRADE" != 1 ]; then
+	uci set luci.main.mediaurlbase=/luci-static/argon
+	uci commit luci
 fi
 
 set_opt themes.BootstrapDark /luci-static/bootstrap-dark

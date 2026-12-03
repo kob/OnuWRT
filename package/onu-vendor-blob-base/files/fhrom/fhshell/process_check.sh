@@ -93,27 +93,8 @@ mockacs_check()
 
 tr069_check()
 {
-	PROC_ID=$tr069_flag
-
-	if [ "$PROC_ID" == "0" ]
-	then
-		echo "tr069 not exist" >> /var/process.log
-#		/fhrom/bin/tr069 -F /fhconf/ -M 1 -L 5 -S 2000 -X 1 >/dev/null 2>&1 &
-		/fhrom/bin/tr069 -d /fhconf/ >/dev/null 2>&1 &	
-		
-		mockacs_count=0
-	else
-		#echo "tr069 is running" > /var/process.log
-		if test $mockacs_count -ge 120
-		then											
-			mockacs_check
-			mockacs_count=0
-		else
-			mockacs_count=$((mockacs_count+1))
-		fi
-	fi
-	
-	
+	# imm owns network management; vendor daemon disabled
+	return 0
 }
 
 
@@ -228,52 +209,20 @@ qoe_check()
 
 dns_check()
 {
-	PROC_ID=$dns_flag
-	if [ "$PROC_ID" == "0" ]; then
-		special_user=`cat /etc/passwd | grep ctuser`
-		
-		if [ "x$special_user" != "x" ]
-			then
-			/fhrom/bin/dnsmasq -k -u ctuser &
-			else
-			/fhrom/bin/dnsmasq -k -u root &
-		fi
-	fi
+	# imm owns network management; vendor daemon disabled
+	return 0
 }
 
 udhcpd_check()
 {
-	udhcpd_daemon_dir=/var/wancc/udhcpd_daemon
-
-	cmd=`uci -c $udhcpd_daemon_dir get udhcpd_cmd_file.udhcpd_process_cmd.value`
-	if [ -n "$cmd" ] && [ "$cmd" != "UCI_NULL" ]
-	then
-		 PROC_ID=$udhcpd_flag
-		if [ "$PROC_ID" == "0" ]
-		then
-			$cmd &
-		fi
-	fi
+	# imm owns network management; vendor daemon disabled
+	return 0
 }
 
 udhcpc_check()
 {
-	udhcpc_daemon_dir=/var/wancc/udhcpc_daemon
-
-	for file in $udhcpc_daemon_dir/*
-	do
-	if [ -f "$file" ];
-	then
-		temp_file=`echo $file | cut -d "/" -f 5`
-		stack_id=`uci -c $udhcpc_daemon_dir get $temp_file.stack_id.value`
-		PROC_UDHCPC_ID=`ps -w | grep udhcpc | grep -w $stack_id | grep -v grep | awk '{print $1}'`
-		if [ -z "$PROC_UDHCPC_ID" ];
-		then
-			udhcpc_daemon_cmd=`uci -c $udhcpc_daemon_dir get $temp_file.udhcpc_daemon_cmd.value`
-			$udhcpc_daemon_cmd &
-		fi
-	fi
-	done
+	# imm owns network management; vendor daemon disabled
+	return 0
 }
 
 sysproxy_check()
@@ -295,7 +244,7 @@ oam_omci_check()
 		if test $oam_omci_count -ge 2
 		then
 			echo "no oam and omci $oam_omci_count, reboot"
-			reboot
+			logger -t process_check "no oam and omci $oam_omci_count, reboot disabled (2026-12-01: PON mode mismatch must not reboot)"
 		else
 			oam_omci_count=$((oam_omci_count+1))
 			echo "no oam and omci $oam_omci_count"
@@ -312,7 +261,7 @@ subont_check()
         if [ "$PROC_ID" == "0" ]
         then
             echo "no subont_manager then reboot"
-            reboot
+            logger -t process_check "no subont_manager, reboot disabled (2026-12-01)"
         fi
      fi
 }

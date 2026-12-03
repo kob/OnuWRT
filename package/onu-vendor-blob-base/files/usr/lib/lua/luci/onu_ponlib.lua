@@ -6,6 +6,7 @@
 -- 不再依赖 luci-xpon 控制器。数据端点见 onu.lua: action_pondata / action_pondetails。
 local sys  = require "luci.sys"
 local util = require "luci.util"
+local fs = require "nixio.fs"
 local uci  = require "luci.model.uci"
 
 
@@ -114,6 +115,19 @@ end
 -- 返回 (mode_str, is_mnemonic)。tf: ("xgpon1"/"xgpon", true)；MD 回退: ("6", false)。
 -- 注意: 用 sys.exec 而非下方才定义的 local sh —— 避免 upvalue 顺序依赖。
 local function read_sys_mode()
+	-- [xg040 2026-11-30 双模随动] ✓ 先读 deviceinfo.pon_mode:
+	--   web 切换写 onu.poncfg.mode(xepon/xgpon) -> onu-pon-mode 把真值写入
+	--   deviceinfo.pon_mode(2=EPON/fhoam, 4=XGPON/fhomci) -> onu-pon-chain 据此选进程.
+	--   这才是随模式切换的运行时真值; cmdline onu_type 只在重启时变.
+	do
+		local pm = (sys.exec("uci -q -c /var get deviceinfo.pon_mode.value 2>/dev/null") or ""):match("%d+")
+		if not pm then pm = (sys.exec("uci -q -c /fhconf get poninfo.pon_mode.value 2>/dev/null") or ""):match("%d+") end
+		if pm then
+			local n = tonumber(pm)
+			if n == 2 or n == 3 then return "xepon", true end
+			if n == 1 or n == 4 or n == 5 then return "xgpon", true end
+		end
+	end
 	-- ①[2026-09-22 双模] bootargs 的 onu_type 是本次开机实际模式的唯一可信判据；
 	--    ritool getsysponmode 读的是 RI/flash 区，双模机上会与 cmdline 不一致
 	--    （实测 .121：cmdline onu_type=62=XGPON，ritool 仍报 xepon_10g_1g）。
@@ -1286,7 +1300,13 @@ local function collect_status(include_details)
 			lv = "info"
 		end
 		-- 链路证据：OLT 已向本 ONU 下发 GEM port（/tmp/omci.log 的 SAL_ConfigGemPort succeeded）
-		local gem_ok = sh("grep -a -m1 'SAL_ConfigGemPort.*succeeded' /tmp/omci.log 2>/dev/null") ~= ""
+		-- [xg040 2026-11-30] sh() 用 2>&1, /tmp/omci.log 不存在时 grep 的 "No such file" stderr
+		--   会被当成返回值 -> gem_ok 假 true -> authStat=0 仍报"GEM 已下发/ok".
+		local _omci_f = fs and fs.access and fs.access("/tmp/omci.log") or nil
+		local gem_ok = false
+		if _omci_f then
+			gem_ok = sh("grep -a -m1 'SAL_ConfigGemPort.*succeeded' /tmp/omci.log 2>/dev/null") ~= ""
+		end
 		if auth_raw == "1" then
 			al, alv = "已认证（authStat=1）", "ok"
 		elseif auth_raw == "0" then
@@ -1298,6 +1318,11 @@ local function collect_status(include_details)
 				local who = md_loid ~= "" and ("LOID " .. md_loid) or "未配置 LOID"
 				al = "已注册（" .. who .. "，O5，GEM 已下发）"
 				alv = (not state_inf and md_loid ~= "") and "ok" or "warn"
+			elseif state_id == "5" and not gem_ok then
+				-- [xg040 2026-11-30] O5 仅证明物理层激活, GEM/OAM 无证据(authStat=0
+				--   且 /tmp/omci.log 无 succeeded) -> 不报"GEM 已下发", 降为未确认.
+				al = "未确认（authStat=0，O5 物理层已激活，未见 GEM 下发）"
+				alv = "warn"
 			else
 				al, alv = "未认证（authStat=0）", "err"
 			end

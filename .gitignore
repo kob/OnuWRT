@@ -47,3 +47,19 @@ image/dtb-40m.6part.bak
 .DS_Store
 __pycache__/
 *.pyc
+
+# --- feeds 拉取（软链到外部主线树 + 索引缓存，非源码）---
+/feeds/
+/package/feeds/
+
+# --- 本地日志 ---
+/logs/
+
+# --- 编译中间对象文件 ---
+*.o
+
+# --- 修复分析临时素材 ---
+image/procd-sys/
+
+# --- symlink 备份文件 ---
+*.symlink-*
