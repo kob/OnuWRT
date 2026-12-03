@@ -241,75 +241,27 @@ vlan_dev_add() {
 	case "$_p" in ""|*[!0-9]*) _p=0;; esac
 	[ "$_p" -ge 0 ] 2>/dev/null && [ "$_p" -le 7 ] 2>/dev/null || _p=0
 	VLAN_DEV_NAME="$_d"
-	if is_vopi_mode; then
-		[ -d /sys/class/net/veip0 ] || return 1
-		# ★590（2026-11-05 真机裁决）：routed VOPI **必须 nas0_X 命名** PPE 才绑定 FOE ——
-		#   同名 pon_ 的 routed 口（--routed --wan-index 全配齐）实测仍 150M；
-		#   原厂满速态 nas0_2 即此命名（★553）。routed 型一律建 nas0_<wan_index>；
-		#   统一名 pon_<vid>_<pbit>_<idx> 只作 UCI 节名与页面可见名，实际设备名经
-		#   全局 VLAN_DEV_NAME 回传给调用方。
-		if [ -n "$_r" ]; then
-			_nd="nas0_$_w"
-			if [ ! -d "/sys/class/net/$_nd" ]; then
-				vc_run --if-create-name veip0 "$_nd" --routed --wan-index "$_w" >/dev/null 2>&1
-				# RX: 剥 tag 转 VOPI。--set-rxif 与 --set-vid 必须同一条规则(§156 补遗实测)
-				vc_run --if veip0 --rx --tags 1 --filter-vid "$_v" 0 --pop-tag --set-rxif "$_nd" --rule-append >/dev/null 2>&1
-				# TX: VOPI 上行打 tag。⚠ 与 RX 必须成对 —— 真机实测只加 RX 时 vopi tx=0,
-				#     udhcpc 发 3 个 discover 拿不到任何应答; 补 TX 后一次成功。
-				#     --default-vid 是**整表单值**, 多 VLAN 互相覆盖, 仅作回退。
-				if ! vc_run --if veip0 --tx --tags 0 --filter-txif "$_nd" --push-tag --set-vid "$_v" 0 --set-pbits "$_p" 0 --rule-append >/dev/null 2>&1; then
-					vc_run --if veip0 --tx --tags 0 --default-vid "$_v" >/dev/null 2>&1
-					vc_run --if veip0 --tx --tags 0 --filter-txif "$_nd" --push-tag --rule-append >/dev/null 2>&1
-				fi
-			fi
-			ip link set "$_nd" up 2>/dev/null
-			veip0_reup
-			VLAN_DEV_NAME="$_nd"
-			[ -d "/sys/class/net/$_nd" ] && return 0
-			return 1
-		fi
-		# bridge 型（含 IPTV L2）：pon_<vid>_<pbit>_<idx> 统一名
-		if [ ! -d "/sys/class/net/$_d" ]; then
-			vc_run --if-create-name veip0 "$_d" >/dev/null 2>&1
-			# RX: 剥 tag 转 VOPI。--set-rxif 与 --set-vid 必须同一条规则(§156 补遗实测)
-			vc_run --if veip0 --rx --tags 1 --filter-vid "$_v" 0 --pop-tag --set-rxif "$_d" --rule-append >/dev/null 2>&1
-			# TX: VOPI 上行打 tag（与 RX 必须成对，注释同上）
-			if ! vc_run --if veip0 --tx --tags 0 --filter-txif "$_d" --push-tag --set-vid "$_v" 0 --set-pbits "$_p" 0 --rule-append >/dev/null 2>&1; then
-				# 回退: 万一这版 vlanctl 不接受规则内 --set-vid, 退回"表默认 VID + push-tag"
-				# 形态(§159 真机验证过的那套)。代价: --default-vid 是整表单值, 多 VLAN 共用
-				# 同一个 push VID —— 单 VLAN 场景无影响。
-				vc_run --if veip0 --tx --tags 0 --default-vid "$_v" >/dev/null 2>&1
-				vc_run --if veip0 --tx --tags 0 --filter-txif "$_d" --push-tag --rule-append >/dev/null 2>&1
-			fi
-		fi
-		ip link set "$_d" up 2>/dev/null
-		veip0_reup
-		VLAN_DEV_NAME="$_d"
+	# [xg040 2026-12-02] 一律按下面的动态父口逻辑建口，与 pon 模式无关：
+	#   veip0 存在用 veip0，否则用 pon 父口建 veip0.<VID> 8021q 子接口
+	#   （设备名带 veip 才触发 ponvlan 硬件加速）。原 vlanctl VOPI/nas0_X 分支整段停用。
+	# ★ z66：同 VID 已被**别的** pbit/idx 占着时，内核会报
+	#   `RTNETLINK answers: File exists`。先自检并直接告知占用者。
+	_claim=$(pon_dev_claim "$_v" "$_p" "$_ix" 2>/dev/null); _crc=$?
+	if [ "$_crc" = "2" ]; then
+		echo "  [拒绝] VID $_v 已被 $_claim 占用（内核禁止同父同 VID 建两个子接口）"
+		echo "         要用 802.1p=$_p / 序号=$_ix，请先删掉 $_claim 或改用其已有序号"
+		return 1
+	fi
+	# ★ z66：**不再 `2>/dev/null`** —— 内核的真话必须透出去。
+	# 动态探测父口: veip0 存在用它，否则用 pon（XGPON 桥接模式无 veip0 netdev）。
+	_vp=veip0
+	[ -d /sys/class/net/veip0 ] || _vp=pon
+	_ipout=$(ip link add link "$_vp" name "$_d" type vlan id "$_v" 2>&1); _irc=$?
+	if [ -d "/sys/class/net/$_d" ]; then
+		ip link set "$_d" mtu 2000 up 2>/dev/null
 	else
-		# ★623（2026-11-08）：非 VOPI（XEPON/EPON/GPON）走内核 8021q 子接口。
-		#   z66 的占用预检 + ip link add 必须在 else 里；11-05 ★590 nas0_X 改造
-		#   误把这段并入 then ⇒ XEPON 整段跳过，静默返回 1 ⇒ 页面「创建失败（无诊断输出）」。
-		# ★ z66：同 VID 已被**别的** pbit/idx 占着时，内核会报
-		#   `RTNETLINK answers: File exists`。先自检并直接告知占用者，
-		#   免得用户看到一句没头脑的"VID 可能被占用"。
-		_claim=$(pon_dev_claim "$_v" "$_p" "$_ix" 2>/dev/null); _crc=$?
-		if [ "$_crc" = "2" ]; then
-			echo "  [拒绝] VID $_v 已被 $_claim 占用（内核禁止同父同 VID 建两个子接口）"
-			echo "         要用 802.1p=$_p / 序号=$_ix，请先删掉 $_claim 或改用其已有序号"
-			return 1
-		fi
-		# ★ z66：**不再 `2>/dev/null`** —— 内核的真话必须透出去
-		# ★2026-11-25 修复: XEPON 上 veip0.X 父设备是 pon，无 veip0 netdev。
-		# 动态探测: veip0 存在用它，否则用 pon。
-		_vp=veip0
-		[ -d /sys/class/net/veip0 ] || _vp=pon
-		_ipout=$(ip link add link "$_vp" name "$_d" type vlan id "$_v" 2>&1); _irc=$?
-		if [ -d "/sys/class/net/$_d" ]; then
-			ip link set "$_d" mtu 2000 up 2>/dev/null
-		else
-			[ -n "$_ipout" ] && echo "  ip link add 失败(rc=$_irc): $_ipout"
-			return 1
-		fi
+		[ -n "$_ipout" ] && echo "  ip link add 失败(rc=$_irc): $_ipout"
+		return 1
 	fi
 	[ -d "/sys/class/net/$_d" ]
 }
@@ -3760,7 +3712,10 @@ vlan_hot)
 	echo "已持久化 onu.$_s（vid=$_v dev=$_d）—— 开机由 vlanif_restore 自动重建"
 	# [xg040 2026-11-28] VLAN 页建的口必须同步进 /etc/config/network，否则 netifd
 	#   视作 present:false，wan 绑上去直接报「网络设备不存在」。这里自动注册 config device。
-	_up=$(uplink_dev 2>/dev/null); [ -n "$_up" ] || _up=pon
+	# [xg040 2026-12-02] 父口必须与实际建口一致：XGPON 桥接模式无 veip0 netdev，
+	#   veip0.<VID> 是建在 pon 父口上的 8021q 子接口，uplink_dev() 在 XGPON 下返回
+	#   的 veip0 并不存在 → device 节 ifname=veip0 会让 netifd 判 present:false。
+	_up=veip0; [ -d /sys/class/net/veip0 ] || _up=pon
 	_nd=$(uci show network 2>/dev/null | grep -F ".name='$_d'" | sed -n "s/^network\.\(@device\[[0-9]*\]\)\..*/\1/p" | head -1)
 	if [ -z "$_nd" ]; then
 		_nd=$(uci add network device)
