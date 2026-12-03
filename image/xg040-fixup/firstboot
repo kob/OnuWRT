@@ -1,0 +1,47 @@
+#!/bin/sh
+# [xg040 v31] 恢复出厂设置 —— 只清 upper 内容，绝不擦 UBI 容器。
+# 背景：标准 firstboot = /sbin/jffs2reset，走整卷擦除(rootfs_data)，
+# 在 squashfs(lower=/rom)+overlay(upper=/overlay/upper) 架构下会把 upper 里
+# 的未打包热修一起清掉，导致系统降级（2026-11-29 事故）。
+# 本脚本把"恢复出厂"改为只删 upper 目录内容：删后 lower(/rom) 默认配置
+# 自动透传，等价于恢复出厂；UBI 容器/卷表/磨损均衡/坏块表一律保留。
+# 由 build-rootfs.sh 覆盖 base-files 的 /sbin/firstboot。
+# 用法：firstboot [-r] [-y]   -r 重置后重启，-y 跳过交互确认。
+
+say() { logger -t xg040-firstboot "$1" 2>/dev/null; echo "[xg040-firstboot] $1" >/dev/console 2>/dev/null; }
+
+REBOOT=0
+ASSUME_YES=0
+for a in "$@"; do
+    case "$a" in
+        -r|--reboot) REBOOT=1 ;;
+        -y|--yes) ASSUME_YES=1 ;;
+    esac
+done
+
+if [ "$ASSUME_YES" -ne 1 ]; then
+    printf 'This will erase all settings and remove any installed packages. Are you sure? [N/y] '
+    read -r ans
+    case "$ans" in
+        y*|Y*) : ;;
+        *) say "aborted"; exit 0 ;;
+    esac
+fi
+
+# /overlay 必须在（ubifs 已挂载）。运行时 upper 就是当前生效 upperdir。
+if ! grep -q ' /overlay ' /proc/mounts 2>/dev/null; then
+    say "ERROR: /overlay not mounted; refusing to reset"
+    exit 1
+fi
+[ -d /overlay/upper ] || { say "ERROR: /overlay/upper missing"; exit 1; }
+
+say "resetting: rm -rf /overlay/upper/* (UBI container preserved)"
+rm -rf /overlay/upper/* 2>/dev/null
+sync
+say "upper cleared"
+
+if [ "$REBOOT" -eq 1 ]; then
+    say "rebooting"
+    reboot -f 2>/dev/null || { echo b > /proc/sysrq-trigger 2>/dev/null; }
+fi
+exit 0

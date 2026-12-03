@@ -1,0 +1,182 @@
+#!/bin/sh
+# [方向 E / v31] XG040 6.6.23 厂商启动链 —— 模块链单点化 + 原厂装载序 + LAN 统一建桥
+# v31 变更（相对 v30c）：§4d 手工建桥改为调用 /usr/bin/onu-lanctl apply，
+#   与 LuCI「ONU 设置 → LAN 管理」网页走同一真源（独立脚本），杜绝两边逻辑漂移。
+#   模块链 / 父口 up / 四口 up / PON 链一切不变。
+# v30b 变更（相对 v30）：
+#   5. [11-18 实锤] netifd 原生建桥被内核证伪：厂商内核 CONFIG_BRIDGE_VLAN_FILTERING=n，
+#      netifd 建桥必发 IFLA_BR_VLAN_FILTERING -> br_changelink -> br_vlan_filter_toggle()
+#      stub return -EOPNOTSUPP -> br_dev_newlink 调 br_dev_delete 删桥 -> rtnl -95
+#      -> libnl 映射 -NLE_OPNOTSUPP=-10（netifd 日志 "Error adding bridge: -10"）。
+#      故 br-lan 桥由本脚本 §4d 建成（vendor 链全部完成之后，v29 摘口竞态不复存在），
+#      network 配置不含 config device，netifd 只把 br-lan 当外部设备配 IP/DHCP。
+export PATH=/fhrom/fhshell:/userfs/bin:/opt/vendor/6.6/bin:/fhrom/bin:/usr/bin:/usr/sbin:/bin:/sbin
+export TZ=CST-8
+logger -t onu-66 "vendor chain v31 start (kernel $(uname -r))"
+
+insmod_if() {
+    m=$(basename "$1" .ko)
+    grep -q "^$m " /proc/modules 2>/dev/null && { logger -t onu-66 "  already $m"; return 0; }
+    [ -f "$1" ] || { logger -t onu-66 "SKIP ko $1 (not present)"; return 0; }
+    insmod "$1" 2>/dev/null || logger -t onu-66 "WARN insmod $1 failed"
+}
+
+# --- 0. /dev 全套节点 + 可写运行时目录 + /fhdata /fhconf tmpfs ---
+/etc/rc.d/onu_dev_mknod.sh
+/etc/rc.d/onu_mount_rw.sh
+
+# --- 0b. skbmgr 池参数（040 原厂 rcS L74-77 实值）+ module_sel ---
+echo 42000 > /proc/net/skbmgr_driver_max_skb 2>/dev/null
+echo 30000 > /proc/net/skbmgr_limit 2>/dev/null
+echo 16384 > /proc/net/skbmgr_4k_limit 2>/dev/null
+insmod_if /lib/modules/module_sel.ko
+
+# --- 1b. usbhost 四件套（v10 真机验证安全） ---
+insmod_if /lib/modules/usbhost/scsi_common.ko
+insmod_if /lib/modules/usbhost/scsi_mod.ko
+insmod_if /lib/modules/usbhost/usb-storage.ko
+insmod_if /lib/modules/usbhost/sd_mod.ko
+
+# --- 1d. xpon_int 前置 ---
+insmod_if /lib/modules/arht_timer.ko
+insmod_if /lib/modules/xpon_int.ko
+
+# --- 1e'. LAN 模块链（xg040-lan v3.1 真机 11-16/11-17 验证序，无条件） ---
+insmod_if /lib/modules/tccicmd.ko
+insmod_if /lib/modules/fe_core.ko
+insmod_if /lib/modules/ifc.ko
+insmod_if /lib/modules/qdma_lan.ko
+# eth.ko 必须带 4 个参数（sdk_moudles.sh L48 真机验证；6.6 modinfo 实锤全存在）
+insmod /lib/modules/eth.ko lan_itf=eth sep_itf=eth itf_start_idx=0 itf_num=4 2>/dev/null \
+    || logger -t onu-66 "WARN insmod eth.ko failed"
+insmod_if /lib/modules/eth_ephy.ko
+echo active 31 0 > /proc/tc3162/gpio_output 2>/dev/null
+usleep 10000 2>/dev/null
+echo deactive 31 > /proc/tc3162/gpio_output 2>/dev/null
+# model GPIO hook: xg040g pulls GPIO38 low (BOSA TX enable); 5585f exits 0
+[ -x /opt/vendor/6.6/gpio_model.sh ] && /opt/vendor/6.6/gpio_model.sh
+insmod_if /lib/modules/mdio_arht.ko
+insmod_if /lib/modules/air_en8811h.ko
+insmod_if /lib/modules/8811_bbu_api.ko
+insmod_if /lib/modules/hsgmii_lan.ko
+# 父口 "eth" up + vport_enable（5585F traffic.sh CF 分支同款，carrier 竞态修正）
+ifconfig eth 0.0.0.0 2>/dev/null
+ifconfig eth up 2>/dev/null
+echo 1 > /proc/tc3162/vport_enable 2>/dev/null
+
+# --- 1f. NPU 链 ---
+if [ -f /userfs/npu_rv32.bin ] && [ -f /userfs/npu_data.bin ]; then
+    for _nk in npu_wifi npu; do
+        if [ -f /lib/modules/$_nk.ko ]; then
+            insmod /lib/modules/$_nk.ko 2>/dev/null                 && logger -t onu-66 "NPU $_nk OK"                 || logger -t onu-66 "WARN NPU $_nk failed"
+        fi
+    done
+    msleep 10 2>/dev/null
+    if [ -f /lib/modules/hostadpt.ko ]; then
+        insmod /lib/modules/hostadpt.ko 2>/dev/null             || logger -t onu-66 "WARN NPU hostadpt failed"
+        logger -t onu-66 "NPU hostadpt OK"
+    fi
+else
+    logger -t onu-66 "NPU firmware missing -> skip NPU chain"
+fi
+
+# --- 2. 板级抽象：XG040 板型由模块参数注入，不改 ko ---
+HWCFG=$(uci -c /etc/config get onu-66.main.hwcfg 2>/dev/null)
+[ -z "$HWCFG" ] && HWCFG=0x40000012
+if [ ! -d /sys/module/fhdrv_kdrv_board ]; then
+    /fhrom/fhshell/fhdrv_kdrv_board_load.sh s_hwcfg_export=$HWCFG \
+        || logger -t onu-66 "WARN board ko load failed"
+fi
+/fhrom/fhshell/fhdrv_kdrv_board_impl_load.sh \
+    || logger -t onu-66 "WARN board_impl load failed"
+logger -t onu-66 "hwcfg=$(cat /proc/driver/fh_hw_cfg 2>/dev/null)"
+
+# --- 3. BOSA 灌表：原厂脚本，先灌表后起 PON（与 040 的 5.4.55 相反） ---
+/fhrom/fhshell/fhdrv_bosa_driver_init.sh \
+    || logger -t onu-66 "WARN bosa driver init failed"
+
+# --- 3a. [v54] 写内核 ONU 模式 —— 逐字照搬原厂 rcS_p1:53-68 幂等结构 ---
+# 原厂(唯一权威): 整个 poninfo 初始化 + onumode 都在 if [ ! -f /fhconf/poninfo ] 内。
+#   poninfo 已存在(用户 web 切模式后的 xepon=2 / 原厂卷自带) -> 整段跳过, 不覆盖、不重设 onumode。
+# v51~v53 的错: 无条件读值 + uci 覆盖写回 + 每次都 onumode, 破坏原厂首次初始化语义。
+# 唯一与原厂字面差异: sys 是 glibc ELF, 线B musl 底座必须 glibc-run 显式 loader。
+TCCI_BIN=/usr/bin/sys
+get_pon_mode() {
+    awk '/pon_mode/{f=1} f&&/value/{gsub(/[^0-9]/,"",$3);print $3;exit}' "$1" 2>/dev/null
+}
+if [ ! -f /fhconf/poninfo ]; then
+    touch /fhconf/poninfo
+    PON_MODE=$(get_pon_mode /fhdata/factory_conf)
+    [ -n "$PON_MODE" ] || PON_MODE=1
+    uci -c /fhconf set poninfo.pon_mode=key
+    uci -c /fhconf set poninfo.pon_mode.value=$PON_MODE
+    uci -c /fhconf set poninfo.pon_mode.encryflag=0
+    uci -c /fhconf commit poninfo
+    if [ -x "$TCCI_BIN" ]; then
+        case "$PON_MODE" in
+            4)   glibc-run $TCCI_BIN onumode xgpon 2>/dev/null ;;
+            2)   glibc-run $TCCI_BIN onumode xepon_asy 2>/dev/null ;;
+            *)   logger -t onu-66 "get the wrong pon_mode ($PON_MODE)" ;;
+        esac
+    fi
+    logger -t onu-66 "poninfo first-init PON_MODE=$PON_MODE (orig rcS_p1)"
+else
+    logger -t onu-66 "poninfo exists -> skip onumode (orig rcS_p1) PON_MODE=$(get_pon_mode /fhconf/poninfo)"
+fi
+
+# --- 3b. qdma_wan -> hw_nat -> en7572 -> phy_10g -> lddla_auto -> xpon_10g ---
+insmod_if /lib/modules/qdma_wan.ko
+if insmod /lib/modules/hw_nat.ko 2>/dev/null; then
+    if [ -x /userfs/bin/hw_nat ]; then
+        /userfs/bin/hw_nat -V 1 2>/dev/null
+        /userfs/bin/hw_nat -U 60 60 5 15 2>/dev/null
+        /userfs/bin/hw_nat -N 30 2>/dev/null
+    fi
+    logger -t onu-66 "hw_nat OK (tuned -V1 -U -N30)"
+else
+    logger -t onu-66 "WARN hw_nat insmod failed"
+fi
+# LDD(BOSA) 后端 -> PHY 后端 -> MAC：原厂 pon_init.sh 顺序。working_mode 由 MAC 在
+# phy 注册后设置；phy_10g 的 pon_phy_mod_init 按 working_mode==6(XEPON) 走
+# LDDLA_SET_TX_MODE(1)。MAC 早于 PHY 装载 = working_mode 卡 0（11-18 实锤根因）。
+EN7572=$(ls /lib/modules/en7572.ko /fhrom/lib/en7572.ko 2>/dev/null | head -1)
+insmod_if ${EN7572:-/fhrom/lib/en7572.ko}
+insmod_if /lib/modules/phy_10g.ko
+echo lddla_auto 1 > /proc/pon_phy/debug 2>/dev/null
+insmod_if /lib/modules/xpon_10g.ko
+
+# --- 4. PON 数据面驱动链（fhdrv 依赖 xpon_10g 的 g_xpon_state_change_hook） ---
+/fhrom/fhshell/fhdrv_pon_init.sh \
+    || logger -t onu-66 "WARN fhdrv_pon_init failed"
+
+# --- 4b. net 转发引擎(5855F 原厂 rcS L167): pon->LAN 硬件转发链, 注册后必须加载 ---
+/fhrom/fhshell/fhdrv_net_init.sh \
+    || logger -t onu-66 "WARN fhdrv_net_init failed"
+/userfs/script/pon_init.sh \
+    || logger -t onu-66 "WARN pon_init failed"
+
+# --- 4c. ePHY forceReset + 四口 up（carrier 竞态收尾） ---
+for n in 9 10 11 12; do echo "tce forceReset $n" > /proc/tc3162/tcci_cmd 2>/dev/null; done
+for p in eth0 eth1 eth2 eth3; do ifconfig $p up 2>/dev/null; done
+
+# # --- 5. OMCI / OAM 管理进程（uci onu-66.main.pon_mode 决定；epon->fhoam） ---
+# /fhrom/fhshell/start_pon_process.sh \
+#     || logger -t onu-66 "WARN start_pon_process failed"
+
+# --- 4d. [v31] br-lan 建桥统一走 onu-lanctl（与网页「LAN 管理」同一真源） ---
+# netifd 原生建桥失败根因见文件头注释。onu-lanctl apply 幂等建桥+收四口+
+# 父口 eth up+vport+四口 up，rcS 与网页共调，杜绝两边逻辑漂移。
+/usr/bin/onu-lanctl apply 2>&1 | logger -t onu-lanctl-boot -
+logger -t onu-66 "br-lan up (ports: $(ls /sys/class/net/br-lan/brif/ 2>/dev/null | tr '\n' ' '))"
+
+# --- 5b. tproxy/socket shim + 8 ko ---
+/etc/rc.d/onu_nft_extra.sh || true
+
+# --- 6b. [v31b] LAN 二层守护已改由独立 procd 服务托管（/etc/init.d/onu-lan-watch, S22）---
+# 不再在此 nohup &：procd 会在 service start() 返回时清理后台子进程（v31a 守护
+# 从未存活的根因）。守护判据=br-lan存在+netifd lan up，heal 只 apply 不 kill netifd。
+
+# --- 7. 首刷自检快照：串口一次 cat /var/xg040-boot-status 看全链 ---
+/etc/rc.d/onu_diag.sh
+
+logger -t onu-66 "vendor chain v31 done"

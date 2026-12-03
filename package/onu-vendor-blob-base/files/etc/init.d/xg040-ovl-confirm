@@ -1,0 +1,20 @@
+#!/bin/sh
+# [v31] overlay 启动确认：系统完整启动且根为 overlayfs 时写确认标记。
+# 标记写 /etc/xg040-ovl-confirmed（overlay 模式下自动落到 upperdir
+# /overlay/upper/etc/xg040-ovl-confirmed）。
+# v31 起 mount_root 永远走 pivot，无 bind 回退、无看门狗；此标记仅作
+# "本次启动到达 S99" 的记录，不再触发任何回退行为。
+START=99
+say(){ logger -t xg040-ovl "$1" 2>/dev/null; }
+is_overlay_root(){ awk '$2=="/" && $3 ~ /overlay/ {f=1} END{exit !f}' /proc/mounts 2>/dev/null; }
+case "$1" in
+    start|boot)
+        if is_overlay_root; then
+            echo "confirmed" > /etc/xg040-ovl-confirmed 2>/dev/null \
+                && say "CONFIRMED overlay stable -> marker written" \
+                || say "WARN: cannot write confirm marker"
+        else
+            say "root not overlay, skip confirm marker"
+        fi
+        ;;
+esac

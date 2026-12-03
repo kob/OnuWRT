@@ -1,0 +1,57 @@
+#!/bin/sh
+# onu-sysmgr-oneshot —— 只为「让厂商 sysmgr 把 PON 类型下发给驱动」而短暂运行它。
+# 背景: 驱动内部 curr_pon_mode 全靠用户态 sysmgr 调 fhdrv_pon_set_ponmode 写入;
+#       缺了它 dmesg 恒打印 pon_type:0。但本克隆里 sysmgr 的整套 init 子命令因缺库
+#       全部失败, 且会反复拆建 br-lan 导致管理面中断, 故: 拉起 -> 检测到 pon_type:2
+#       -> 立即结束。br-lan 现由 netifd 自建并管理，本脚本不再碰桥。
+LOG=/var/log/onu-sysmgr-oneshot.log
+exec >>"$LOG" 2>&1
+echo "=== $(date) start ==="
+
+[ -f /var/wifiinit_end ] || touch /var/wifiinit_end
+
+PATH=/fhrom/fhshell:/userfs/bin:/usr/bin:/usr/sbin:/bin:/sbin:/fhrom/bin
+export PATH
+
+heal_lan() {
+	ifconfig br0 0.0.0.0 down 2>/dev/null
+	# [onu 2026-11-28] 保命兜底：只在 br-lan 完全无 IPv4 时补，且取 uci 配置值，
+	# 绝不覆盖用户在 LuCI 改过的 LAN IP（旧版无条件写死 192.168.1.1，重启即回退）。
+	ip -4 addr show dev br-lan 2>/dev/null | grep -q 'inet ' && return 0
+	_lip=$(uci -q get network.lan.ipaddr 2>/dev/null)
+	[ -n "$_lip" ] || _lip=192.168.1.1
+	ifconfig br-lan "$_lip" netmask 255.255.255.0 up 2>/dev/null
+}
+
+n0=$(dmesg | grep -c "pon_type:2, pon num")
+/usr/bin/glibc-run /fhrom/bin/sysmgr >>/var/log/sysmgr.log 2>&1 &
+SM=$!
+echo "sysmgr pid=$SM baseline=$n0"
+
+ok=0
+i=0
+while [ $i -lt 60 ]; do
+	n1=$(dmesg | grep -c "pon_type:2, pon num")
+	if [ "$n1" -gt "$n0" ]; then ok=1; break; fi
+	sleep 1
+	i=$((i+1))
+done
+echo "pon_type:2 detected=$ok after ${i}s"
+
+kill $SM 2>/dev/null
+sleep 1
+kill -9 $SM 2>/dev/null
+sleep 1
+
+# 分多次收口: sysmgr 的孤儿子脚本可能延迟十几秒才动桥
+heal_lan
+sleep 7
+heal_lan
+sleep 8
+heal_lan
+sleep 8
+heal_lan
+
+echo "br-lan ports: $(ls /sys/class/net/br-lan/brif 2>/dev/null | tr '\n' ' ')"
+echo "done $(date)"
+

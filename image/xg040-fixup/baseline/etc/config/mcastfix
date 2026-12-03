@@ -1,0 +1,25 @@
+config mcastfix 'main'
+	# 0 = 整个服务不启用
+	option enabled '1'
+	# 组播子接口的父接口 / VID（本机 X_CT-COM_MulticastVlan=50）
+	option parent 'veip0'
+	option vid '50'
+	# 组播口的 802.1p（z21：建口时写进 VOPI 的 TX 规则 --set-pbits；EPON 8021q 路径不用）。
+	# 组播默认 0（尽力而为）；要优先保障就调大（0~7）。改完 restart mcastfix 生效。
+	option pbit '0'
+	# 兜底 dummy IP：仅当上行口没有实际 IP 时才用（mcastfix 优先取接口的实际地址）
+	option ipaddr '10.255.0.3/16'
+	# 1 = procd 自动拉回被杀掉的 igmpd（cfgmgr 二进制里有 killall igmpd）
+	option respawn '1'
+	# IGMP 版本 / 是否查询器：写进 /configs/igmprt.conf
+	# ⚠ igmpversion 同时决定内核 net.ipv4.conf.<上行口>.force_igmp_version
+	#   （本 OLT 只认 IGMPv2，填 3 会导致 igmpd 发 v3 join 被直接忽略、不推流）
+	option igmpversion '2'
+	option is_querier '1'
+	# 1 = 用 /sbin/igmpproxy 做 LAN 侧 IGMP 查询器（z58，2026-09-29）
+	#   修「播几分钟断流」：LAN 段没有查询器 ⇒ 主机只在点播时 join 一次、从不刷新 ⇒
+	#   上游(OLT)侧成员关系 ~429s 老化摘流。厂商同款做法（igmpproxy.conf：
+	#   上行 phyint upstream / br-lan downstream）。
+	option igmpproxy '1'
+	# 1 = 常驻轻量看门狗（z58，每 60s 一轮）：igmpd 健康 + igmpproxy 存活 + 断流自愈
+	option watchdog '1'

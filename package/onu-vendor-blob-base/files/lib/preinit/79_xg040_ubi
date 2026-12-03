@@ -1,0 +1,139 @@
+#!/bin/sh
+# [v6/V6-4] UBI 准备 —— 跑在 80_mount_root 之前。
+# /fhdata 内置于 rootfs，overlay(ubi rootfs_data) 提供可写+持久。
+# apps 卷已取消：/opt/upt/apps -> /overlay/apps（同一 rootfs_data 卷上的目录）。
+# [reserve] mtd5 reserve 提供 userdata(/fhconf) + fhbak(/fhbak) 两个独立卷。
+# 内核 6.6.23 DEVTMPFS=n：/dev 只读，先自适应挂 tmpfs 并补节点。
+# 任何一步失败都只降级不阻断（S19 的 tmpfs 兜底仍生效）。
+mtd_no_by_label() {
+    awk -v L="$1" '
+        index($0, "\"" L "\"") {
+            n=$1; sub(/^mtd/,"",n); sub(/:$/,"",n); print n; exit
+        }
+    ' /proc/mtd 2>/dev/null
+}
+DATA_N=$(mtd_no_by_label data)
+RD_N=$(mtd_no_by_label rootfs_data)
+RS_N=$(mtd_no_by_label reserve)
+[ -n "$DATA_N$RD_N$RS_N" ] || { logger -t xg040-ubi "no data/rootfs_data/reserve partition, skip"; exit 0; }
+
+if ! touch /dev/.rwprobe 2>/dev/null; then
+    mount -t tmpfs -o mode=0755,nosuid tmpfs /dev 2>/dev/null || exit 0
+fi
+rm -f /dev/.rwprobe
+[ -f /etc/rc.d/onu_dev_mknod.sh ] && sh /etc/rc.d/onu_dev_mknod.sh 2>/dev/null
+[ -e /dev/ubi_ctrl ] || mknod /dev/ubi_ctrl c 10 127
+
+UBIATTACH=/usr/sbin/ubiattach
+UBIFORMAT=/usr/sbin/ubiformat
+UBIMKVOL=/usr/sbin/ubimkvol
+UBIRS=/usr/sbin/ubirsvol
+[ -x $UBIATTACH ] || { UBIATTACH=ubiattach; UBIFORMAT=ubiformat; UBIMKVOL=ubimkvol; UBIRS=ubirsvol; }
+
+# prep <mtdN> <volname> <size|-m>：attach（失败则 ubiformat 重试）+ 按名建卷
+prep() {
+    m="$1"; vol="$2"; sz="${3:--m}"; n="${m#mtd}"
+    [ -e /dev/$m ] || mknod /dev/$m c 90 $((n * 2))
+    if ! $UBIATTACH /dev/ubi_ctrl -m "$n" >/dev/.ubi_$m.log 2>&1; then
+        logger -t xg040-ubi "ubiattach $m failed, ubiformat"
+        $UBIFORMAT -y /dev/$m >/dev/null 2>&1
+        $UBIATTACH /dev/ubi_ctrl -m "$n" >/dev/.ubi_$m.log 2>&1 \
+            || { logger -t xg040-ubi "attach $m still failed"; return 1; }
+    fi
+    ud=""
+    for d in /sys/class/ubi/ubi*; do
+        [ -f "$d/mtd_num" ] || continue
+        [ "$(cat "$d/mtd_num" 2>/dev/null)" = "$n" ] && { ud="${d##*/ubi}"; break; }
+    done
+    [ -n "$ud" ] || { logger -t xg040-ubi "no ubi dev on $m in sysfs"; return 1; }
+    UBIMAJ=$(awk '$2=="ubi"{print $1; exit}' /proc/devices 2>/dev/null)
+    [ -n "$UBIMAJ" ] || UBIMAJ=254
+    [ -e /dev/ubi$ud ] || mknod /dev/ubi$ud c $UBIMAJ $((ud * 2))
+    # 按卷名精确判断（空 UBI 的 volumes_count=1 是 layout volume，不能用）
+    _found=0; vidx=""
+    for _v in /sys/class/ubi/ubi${ud}_*; do
+        [ -f "$_v/name" ] || continue
+        if [ "$(cat "$_v/name" 2>/dev/null)" = "$vol" ]; then
+            _found=1
+            vidx=$(basename "$_v" | sed "s/^ubi${ud}_//")
+            break
+        fi
+    done
+    if [ "$_found" -eq 0 ]; then
+        if [ "$sz" = "-m" ]; then
+            $UBIMKVOL /dev/ubi$ud -N "$vol" -m 2>/dev/.mkvol.err \
+                || logger -t xg040-ubi "ubimkvol $vol failed: $(cat /dev/.mkvol.err 2>/dev/null)"
+        else
+            $UBIMKVOL /dev/ubi$ud -N "$vol" -s "$sz" 2>/dev/.mkvol.err \
+                || logger -t xg040-ubi "ubimkvol $vol failed: $(cat /dev/.mkvol.err 2>/dev/null)"
+        fi
+        for _v in /sys/class/ubi/ubi${ud}_*; do
+            [ -f "$_v/name" ] || continue
+            [ "$(cat "$_v/name" 2>/dev/null)" = "$vol" ] && {
+                vidx=$(basename "$_v" | sed "s/^ubi${ud}_//"); break; }
+        done
+    fi
+    [ -n "$vidx" ] || { logger -t xg040-ubi "no volume index for $vol"; return 1; }
+    VD=/sys/class/ubi/ubi${ud}_${vidx}
+    VMJ=$UBIMAJ; VMN=$((ud * 128 + vidx))
+    if [ -f "$VD/dev" ]; then
+        _dv=$(sed 's/:/ /g' "$VD/dev")
+        VMJ=${_dv%% *}; VMN=${_dv##* }
+    fi
+    [ -e /dev/ubi${ud}_${vidx} ] || mknod /dev/ubi${ud}_${vidx} c "$VMJ" "$VMN"
+    # 裸卷显式格式化：ubimkvol 建的裸卷直接 mount ubifs 可能 Invalid argument
+    mkdir -p /dev/.ubitest
+    if mount -t ubifs "ubi${ud}:$vol" /dev/.ubitest 2>/dev/null; then
+        if [ "$vol" = "rootfs_data" ] && touch /dev/.ubitest/.wtest 2>/dev/null; then
+            rm -f /dev/.ubitest/.wtest
+            mkdir -p /dev/.ubitest/upper /dev/.ubitest/work /dev/.ubitest/apps
+            [ -L /dev/.ubitest/.fs_state ] || ln -s 2 /dev/.ubitest/.fs_state 2>/dev/null
+            logger -t xg040-ubi "rootfs_data ready (upper/work/.fs_state)"
+        fi
+        umount /dev/.ubitest 2>/dev/null
+    elif [ -x /usr/sbin/mkfs.ubifs ]; then
+        _LEBS=$(cat "$VD/reserved_ebs" 2>/dev/null)
+        _BYTES=$(cat "$VD/data_bytes" 2>/dev/null)
+        _MINIO=$(cat "/sys/class/ubi/ubi${ud}/min_io_size" 2>/dev/null)
+        case "$_LEBS" in 0|'') _LEBS=X ;; esac
+        case "$_LEBS$_BYTES$_MINIO" in
+            ''|*[!0-9]*) logger -t xg040-ubi "skip mkfs: bad geometry" ;;
+            *)
+                _LEB=$(( _BYTES / _LEBS ))
+                if /usr/sbin/mkfs.ubifs -m "$_MINIO" -e "$_LEB" -c "$_LEBS" \
+                        --space-fixup "/dev/ubi${ud}_${vidx}" >/dev/null 2>&1; then
+                    logger -t xg040-ubi "$vol formatted"
+                    if mount -t ubifs "ubi${ud}:$vol" /dev/.ubitest 2>/dev/null; then
+                        if [ "$vol" = "rootfs_data" ]; then
+                            mkdir -p /dev/.ubitest/upper /dev/.ubitest/work /dev/.ubitest/apps
+                            [ -L /dev/.ubitest/.fs_state ] || ln -s 2 /dev/.ubitest/.fs_state 2>/dev/null
+                        fi
+                        umount /dev/.ubitest 2>/dev/null
+                    fi
+                else
+                    logger -t xg040-ubi "mkfs.ubifs $vol failed"
+                fi ;;
+        esac
+    fi
+    rmdir /dev/.ubitest 2>/dev/null
+    echo "$m:$vol:ubi$ud" >> /dev/.ubi_ready
+    return 0
+}
+
+: > /dev/.ubi_ready
+if [ -n "$DATA_N" ]; then
+    # [chainloader 5分区] mtd5 单 UBI 容器 4 卷：小卷显式尺寸在前，rootfs_data 吃剩余
+    # 卷规格: fhconf 2400KiB / fhbak 2400KiB / fhdata 4800KiB / rootfs_data -m (~1433 LEB)
+    prep mtd$DATA_N fhconf 2400KiB
+    prep mtd$DATA_N fhbak 2400KiB
+    prep mtd$DATA_N fhdata 4800KiB
+    prep mtd$DATA_N rootfs_data -m
+else
+    [ -n "$RD_N" ] && prep mtd$RD_N rootfs_data -m
+    if [ -n "$RS_N" ]; then
+        # reserve(5MB): 数据仅几百KB，userdata/fhbak 各 2MB，留 UBI 元数据开销
+        prep mtd$RS_N userdata 2400KiB
+        prep mtd$RS_N fhbak 2400KiB
+    fi
+fi
+logger -t xg040-ubi "ubi prep done: $(cat /dev/.ubi_ready 2>/dev/null | tr '\n' ' ')"

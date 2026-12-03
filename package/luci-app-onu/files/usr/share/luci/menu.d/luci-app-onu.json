@@ -1,0 +1,120 @@
+{
+	"admin/onu": {
+		"title": "ONU 设置",
+		"order": 60,
+		"action": {
+			"type": "firstchild",
+			"preferred": "status",
+			"recurse": true
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/status": {
+		"title": "状态总览",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "onu/status"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/auth": {
+		"title": "认证设置",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "onu/auth"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/vlanif": {
+		"title": "pon-vlan设置",
+		"order": 16,
+		"action": {
+			"type": "view",
+			"path": "onu/vlanif"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/lan-bridge": {
+		"title": "LAN 桥管理",
+		"order": 17,
+		"action": {
+			"type": "view",
+			"path": "onu/lan-bridge"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/iptv": {
+		"title": "IPTV 组播",
+		"order": 18,
+		"action": {
+			"type": "view",
+			"path": "onu/iptv"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/voice": {
+		"title": "语音 VoIP",
+		"order": 27,
+		"action": {
+			"type": "view",
+			"path": "onu/voice"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/factory": {
+		"title": "原厂参数",
+		"order": 43,
+		"action": {
+			"type": "view",
+			"path": "onu/factory2"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	},
+	"admin/onu/debug": {
+		"title": "调试诊断",
+		"order": 55,
+		"action": {
+			"type": "view",
+			"path": "onu/debug"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-onu"
+			]
+		}
+	}
+}

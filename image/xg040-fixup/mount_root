@@ -1,0 +1,138 @@
+#!/bin/sh
+# [v31] 可写根接管 —— 永远 pivot 全根 overlay，无 bind 回退。
+# 变更（2026-11-29 用户定案）：
+#   1) 去掉 bind 回退策略与 overlay 启动看门狗：任何情况都只走 pivot，
+#      不再因"上次未确认启动"回退 bind；pivot 失败只记录日志不降级。
+#   2) pivot 的 upper/work 统一用 /overlay/upper 与 /overlay/work，
+#      与 79_xg040_ubi 预置及 rootfs-data.img 骨架一致（废弃 rootfs_upper）。
+#   3) 版本戳比对：upper 镜像版本(/etc/xg040-build)与当前镜像不一致
+#      （重刷固件）时自动清空 upper 全量重播种。
+# pivot 实现照搬 v29（onuwrt md_pivot_overlay 路线，2026-11-17 真机 PRC=0 验证）：
+#   overlay 挂 /mnt -> pivot_root /mnt /mnt/rom -> move 旧根活挂载 -> 强验证。
+T=xg040-ubi
+say() { echo "[xg040-mount] $1" > /dev/console 2>/dev/null; logger -t $T "$1" 2>/dev/null; }
+# init.d/done(S95) 收尾会调用 `mount_root done`。自定义接管脚本必须早退，
+# 否则 done 再跑一遍导致重复叠加挂载。
+case "$1" in
+    done) exit 0 ;;
+esac
+grep -q ' overlay ' /proc/mounts 2>/dev/null && exit 0
+# [chainloader 5分区] rootfs_data 是 mtd(data) 上的 UBI 卷；旧布局按 mtd label rootfs_data
+RD_N=$(awk 'index($0,"\"data\""){sub(/^mtd/,"",$1);sub(/:$/,"",$1);print $1;exit}' /proc/mtd 2>/dev/null)
+[ -n "$RD_N" ] || RD_N=$(awk '/rootfs_data/{sub(/^mtd/,"",$1);sub(/:$/,"",$1);print $1;exit}' /proc/mtd 2>/dev/null)
+[ -n "$RD_N" ] || { say "no data/rootfs_data mtd, skip"; exit 0; }
+mount --make-rprivate / 2>/dev/null
+
+# 1) mtd4 -> ubi 设备 -> rootfs_data 卷（卷设备在 /sys/class/ubi/ubiN_V）
+ud=""
+for d in /sys/class/ubi/ubi[0-9]*; do
+    [ -f "$d/mtd_num" ] || continue
+    [ "$(cat "$d/mtd_num" 2>/dev/null)" = "$RD_N" ] || continue
+    n=${d##*/ubi}
+    for v in /sys/class/ubi/ubi${n}_*; do
+        [ -f "$v/name" ] || continue
+        [ "$(cat "$v/name" 2>/dev/null)" = "rootfs_data" ] || continue
+        ud=$n
+        break
+    done
+    [ -n "$ud" ] && break
+done
+[ -n "$ud" ] || { say "rootfs_data ubi not ready"; exit 0; }
+
+MAJ=$(awk '$2=="ubi"{print $1; exit}' /proc/devices 2>/dev/null)
+[ -n "$MAJ" ] || MAJ=254
+[ -e /dev/ubi${ud}_0 ] || mknod /dev/ubi${ud}_0 c $MAJ $((ud * 128 + 1))
+
+# 2) ubifs 挂 /overlay（79 钩子已 mkfs + 预置；此处兜底重试）
+# /overlay 已挂载时直接复用，绝不进 mkfs 分支（双格式化挂载中的卷会毁数据）
+if grep -q ' /overlay ' /proc/mounts 2>/dev/null; then
+    say "/overlay already mounted, reuse"
+elif ! mount -t ubifs ubi${ud}:rootfs_data /overlay 2>/dev/null; then
+    if [ -x /usr/sbin/mkfs.ubifs ]; then
+        LB=$(cat /sys/class/ubi/ubi${ud}_0/reserved_ebs 2>/dev/null)
+        BY=$(cat /sys/class/ubi/ubi${ud}_0/data_bytes 2>/dev/null)
+        MIO=$(cat /sys/class/ubi/ubi${ud}/min_io_size 2>/dev/null)
+        case "$LB" in 0|'') LB=X ;; esac
+        case "$LB$BY$MIO" in
+            ''|*[!0-9]*) : ;;
+            *) /usr/sbin/mkfs.ubifs -m "$MIO" -e $(( BY / LB )) -c "$LB" \
+                   --space-fixup /dev/ubi${ud}_0 >/dev/null 2>&1 \
+                   && say "mkfs.ubifs fallback done" ;;
+        esac
+    fi
+    mount -t ubifs ubi${ud}:rootfs_data /overlay 2>/dev/null \
+        || { say "mount rootfs_data failed"; exit 0; }
+fi
+mkdir -p /overlay/upper /overlay/work 2>/dev/null
+[ -L /overlay/.fs_state ] || ln -s 2 /overlay/.fs_state 2>/dev/null
+say "ubifs mounted (ubi${ud}:rootfs_data)"
+
+# [v31] 版本戳比对：upper 镜像版本 != 当前镜像 -> 清 upper 全量重播种。
+# 判定源：/overlay/upper/etc/xg040-build（唯一 upper 树）。
+IMGSTAMP=$(cat /etc/xg040-build 2>/dev/null)
+UPSTAMP=$(cat /overlay/upper/etc/xg040-build 2>/dev/null)
+if [ "$IMGSTAMP" != "$UPSTAMP" ]; then
+    say "stamp mismatch: img='${IMGSTAMP:-none}' upper='${UPSTAMP:-none}' -> wipe upper + reseed"
+    rm -rf /overlay/upper /overlay/work 2>/dev/null
+    mkdir -p /overlay/upper/etc /overlay/work 2>/dev/null
+    [ -n "$IMGSTAMP" ] && cp /etc/xg040-build /overlay/upper/etc/xg040-build 2>/dev/null
+    [ -L /overlay/.fs_state ] || ln -s 2 /overlay/.fs_state 2>/dev/null
+else
+    say "stamp OK: ${IMGSTAMP:-none}"
+fi
+
+# 3) pivot_root 换根 —— 唯一路径，无 bind 回退。
+#    活挂载搬运顺序：旧根整体落在 /rom，逐一把 /proc /sys /dev /tmp /overlay
+#    move 到新根对应位置；某项 move 失败则在新根重建。
+OU=/overlay/upper
+OW=/overlay/work
+mkdir -p "$OU" "$OW" /mnt 2>/dev/null
+if mount -t overlay overlay -o lowerdir=/,upperdir=$OU,workdir=$OW /mnt 2>/dev/null; then
+    mkdir -p /mnt/rom 2>/dev/null
+    if pivot_root /mnt /mnt/rom 2>/dev/null; then
+        cd / 2>/dev/null
+        mkdir -p /proc /sys /dev /tmp /overlay 2>/dev/null
+        mount -o move /rom/proc /proc 2>/dev/null || mount -t proc proc /proc 2>/dev/null
+        mount -o move /rom/sys /sys 2>/dev/null || mount -t sysfs sysfs /sys 2>/dev/null
+        # /dev 与 /tmp 的兜底次序：move -> bind（保留 procd ubus socket 与
+        # 既有设备节点，写入落在同一 tmpfs）-> 新建（最后手段）
+        if ! mount -o move /rom/dev /dev 2>/dev/null; then
+            if ! mount -o bind /rom/dev /dev 2>/dev/null; then
+                mount -t tmpfs tmpfs /dev 2>/dev/null
+                for s in "null c 1 3" "zero c 1 5" "urandom c 1 9" "random c 1 8" "kmsg c 1 11" "console c 5 1" "tty c 5 0"; do
+                    set -- $s; mknod /dev/$1 $2 $3 $4 2>/dev/null
+                done
+                chmod 666 /dev/null /dev/zero /dev/urandom /dev/random 2>/dev/null
+                chmod 600 /dev/kmsg 2>/dev/null
+            fi
+        fi
+        if ! mount -o move /rom/tmp /tmp 2>/dev/null; then
+            mount -o bind /rom/tmp /tmp 2>/dev/null || mount -t tmpfs tmpfs /tmp 2>/dev/null
+        fi
+        if grep -q ' /rom/overlay ' /proc/mounts 2>/dev/null; then
+            mkdir -p /overlay 2>/dev/null
+            mount -o move /rom/overlay /overlay 2>/dev/null
+        fi
+        # 强验证：活挂载三点 + 关键路径 + overlay 根可写
+        if cat /proc/cmdline >/dev/null 2>&1 && [ -e /sys/kernel ] && \
+           dd if=/dev/urandom bs=1 count=1 >/dev/null 2>&1 && \
+           [ -f /etc/xg040-cfgver ] && [ -x /sbin/mount_root ] && \
+           touch /.xg040-pivot-ok 2>/dev/null; then
+            rm -f /.xg040-pivot-ok 2>/dev/null
+            say "overlay ON (pivot): /=overlayfs /rom=old squashfs upper=ubi${ud}:rootfs_data"
+            touch /dev/.ubi_ready 2>/dev/null
+            echo "confirmed" > /etc/xg040-ovl-confirmed 2>/dev/null
+            exit 0
+        fi
+        say "overlay verify FAILED after pivot; stay (no bind fallback)"
+        exit 0
+    else
+        say "pivot_root FAILED (no bind fallback)"
+        umount /mnt 2>/dev/null
+    fi
+else
+    say "overlay mount at /mnt FAILED (no bind fallback)"
+fi
+touch /dev/.ubi_ready 2>/dev/null
+say "overlay aborted: pivot path is the only supported root"
+exit 0

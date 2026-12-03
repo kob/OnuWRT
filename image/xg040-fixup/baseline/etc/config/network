@@ -1,0 +1,51 @@
+# onu network —— netifd 接管三层；br-lan 二层自建；PON 业务 VLAN 由 netifd
+#   以 config device type 8021q 方式接管（netifd 已打补丁：
+#     1) vlandev 创建前解析父设备 ifindex，否则 IFLA_LINK=0 建 VLAN 返回 EINVAL；
+#     2) 内核已存在同名 VLAN（厂商栈私有 ioctl 建的 veip0.<vid>）时直接接管，
+#        不再用 NLM_F_CREATE|NLM_F_EXCL 重建导致 EEXIST -> DEVICE_CLAIM_FAILED；
+#     3) 接管的设备标记 created=false，接口 down 时不删除厂商设备。）
+# MAC 不在这里硬编码，统一由 /etc/init.d/onu-mac-policy 按 /fhdata/factory_conf
+#   的策略表下发（br-lan/pon/=brmac, veip0.*=internetmac, ...）。
+
+config device
+	option name 'br-lan'
+	option type 'bridge'
+	list ports 'eth0'
+	list ports 'eth1'
+	list ports 'eth2'
+	list ports 'eth3'
+
+# PON 业务 VLAN：vid 按线路实配改这里（OLT 经 CTC OAM SetVlan 下发的值）。
+# name 与厂商栈一致用 veip0.<vid>，已存在则接管、不存在则由 netifd 自建。
+config device
+	option type '8021q'
+	option ifname 'pon'
+	option vid '41'
+	option name 'veip0.41'
+
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	option ipaddr '127.0.0.1'
+	option netmask '255.0.0.0'
+
+# 钉住 pon：netifd 对“没有任何使用者”的设备会释放并拉低链路，
+#   pon 一旦 down，PON 数据面/MPCP 全部受影响。此接口只为保持 pon 常 UP。
+config interface 'ponlink'
+	option proto 'none'
+	option device 'pon'
+	option auto '1'
+	option force_link '1'
+
+config interface 'lan'
+	option device 'br-lan'
+	option proto 'static'
+	option ipaddr '192.168.1.1'
+	option netmask '255.255.255.0'
+	option ip6assign '60'
+
+config interface 'wan'
+	option proto 'pppoe'
+	option ipv6 '0'
+	option auto '0'
+	option device 'veip0.41'

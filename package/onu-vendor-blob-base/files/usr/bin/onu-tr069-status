@@ -1,0 +1,9 @@
+#!/bin/sh
+# [onu] TR069 管理口状态显示（netifd 接管 veip0.46 后）
+# 只读观测，不修改任何状态。优先从 netifd ubus 取，兼容旧 pid 文件。
+IP=$(ubus call network.interface.tr069 status 2>/dev/null | jsonfilter -e '@.ipv4-address[0].address' 2>/dev/null)
+if [ -n "$IP" ]; then
+    echo "tr069 (veip0.46) up, ip=$IP"
+else
+    echo "tr069 (veip0.46) not up"
+fi

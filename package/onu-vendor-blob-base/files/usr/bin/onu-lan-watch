@@ -1,0 +1,98 @@
+#!/bin/sh
+# ============================================================================
+# onu-lan-watch —— XG040 LAN 二层守护（v31b：由 procd 服务托管）
+# ----------------------------------------------------------------------------
+# 背景（11-18 真机取证钉死）:
+#   fhomci 常驻期间 PON link change -> eth.ko gswLanLinkSt_monitor 摘 eth0-3
+#   carrier -> br-lan 无 carrier -> netifd 把 lan 卡在 NO_DEVICE（日志实锤：
+#   开机 14:17:29 只 loopback up，lan 18 分钟没认领；14:35:57 手动 apply 后
+#   netifd 立刻认领 br-lan 配 192.168.1.1）。
+#   结论：只要桥有 carrier，netifd 会自己认领 —— 守护只需"被摘后幂等重 apply"，
+#   绝不能 kill netifd（新 netifd 会删桥，且实锤对本场景无必要）。
+#
+# v31b 修正（相对 v31a）:
+#   [1] 判据从 "eth0 carrier!=0" 改为最终目标本身：br-lan 存在 + netifd lan up。
+#       eth0 carrier 在 PON 事件后会波动，拿它当判据会误判/漏判。
+#   [2] heal 只调 onu-lanctl apply，删除 killall netifd（有害且不需要）。
+#   [3] 由独立 procd 服务 /etc/init.d/onu-lan-watch 托管（respawn 常驻），
+#       不再靠 rcS 里 nohup & —— procd 会在 start() 返回时清理 service 的
+#       后台子进程，这是 v31a 守护从未启动的根因（18 分钟零日志）。
+#
+# 职责边界（严格只管二层触发）:
+#   · 只读判据：桥在 + netifd lan up。
+#   · 唯一动作：onu-lanctl apply（幂等建桥+四口入桥+父口up+vport+四口up）。
+#   · 不碰 IP/DHCP/DNS 配置（三层归 OpenWrt），不 patch ko，不动 PON 链。
+#
+# 防抖/避让:
+#   · 开机首延迟 30s（procd 服务 START=22 已在 network/PON 之后，30s 足够稳）。
+#   · 连续 2 轮（约 20s）异常才动作；动作后等 15s 再判，给 netifd 认领时间。
+#   · 单实例锁（procd 只会起一个实例，锁是防御性保险）。
+# ============================================================================
+
+export PATH=/fhrom/fhshell:/userfs/bin:/opt/vendor/6.6/bin:/fhrom/bin:/usr/bin:/usr/sbin:/bin:/sbin
+export TZ=CST-8
+
+CTL=/usr/bin/onu-lanctl
+BR=br-lan
+PORTS="eth0 eth1 eth2 eth3"
+TAG=onu-lan-watch
+INTERVAL=10
+FIRST_DELAY=30
+NEED_FAIL=2
+PIDF=/var/run/onu-lan-watch.pid
+
+log() { logger -t "$TAG" "$*" 2>/dev/null; }
+
+dev_exists() { [ -d "/sys/class/net/$1" ]; }
+
+# netifd 是否已认领 lan 并把接口 up（这是"LAN 可用"的最终判据）
+lan_up() {
+    ubus call network.interface.lan status 2>/dev/null \
+        | grep -q '"up"[[:space:]]*:[[:space:]]*true'
+}
+
+# 二层 + 三层认领健康：桥在 且 netifd lan up
+l2_ok() {
+    dev_exists "$BR" || return 1
+    lan_up || return 1
+    return 0
+}
+
+# 单实例：已有存活实例则直接退出（procd respawn 时的防御）
+if [ -f "$PIDF" ]; then
+    _old=$(cat "$PIDF" 2>/dev/null)
+    if [ -n "$_old" ] && [ "$_old" != "$$" ] && kill -0 "$_old" 2>/dev/null; then
+        exit 0
+    fi
+fi
+echo $$ > "$PIDF" 2>/dev/null
+trap 'rm -f "$PIDF"' 0
+
+heal() {
+    log "lan 未认领/桥缺失，幂等补桥(apply only, no kill netifd)"
+    "$CTL" apply >/dev/null 2>&1
+    sleep 15
+    if lan_up; then
+        log "已恢复: netifd lan up (ports: $(ls /sys/class/net/$BR/brif/ 2>/dev/null | tr '\n' ' '))"
+    else
+        log "apply 后 lan 仍未 up，下轮继续"
+    fi
+}
+
+log "启动(procd托管, 首延迟 ${FIRST_DELAY}s, 间隔 ${INTERVAL}s, 连续 ${NEED_FAIL} 轮异常才动作)"
+sleep "$FIRST_DELAY"
+
+_fail=0
+while :; do
+    if l2_ok; then
+        [ "$_fail" -gt 0 ] && log "lan 已恢复稳定（连续失败 $_fail 轮后）"
+        _fail=0
+    else
+        _fail=$((_fail + 1))
+        if [ "$_fail" -ge "$NEED_FAIL" ]; then
+            heal
+            _fail=0
+        fi
+    fi
+    sleep "$INTERVAL"
+done

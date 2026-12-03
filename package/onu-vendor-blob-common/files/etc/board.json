@@ -1,0 +1,12 @@
+{
+	"model": {
+		"id": "airoha,an7581-evb",
+		"name": "XG040G XGPON ONU (EN7581)"
+	},
+	"network": {
+		"lan": {
+			"device": "eth0",
+			"protocol": "static"
+		}
+	}
+}

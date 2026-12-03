@@ -1,0 +1,30 @@
+
+config iptv 'main'
+	option manual_vlan '1'
+	option mcast_vlan '50'
+	option mcast_parent 'veip0'
+	option br 'br-iptv'
+	option br_addr '10.255.255.1/24'
+	option br_with_ip '1'
+	option lan_if 'eth0'
+
+config vlan 'vlan_41'
+	option vid '41'
+	option pbit '0'
+	option type 'pppoe'
+	option path 'smuxctl'
+
+config vlan 'vlan_43'
+	option vid '43'
+	option pbit '0'
+	option type 'ipoe'
+	option path 'smuxctl'
+
+config vlan 'vlan_45'
+	option vid '45'
+	option pbit '0'
+	option type 'ipoe'
+	option path 'smuxctl'
+
+config cfg 'poncfg'
+	option mode 'xepon'

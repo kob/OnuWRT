@@ -1,0 +1,100 @@
+#!/bin/sh
+# onu-mcast-hw —— 把组播硬件表项复制到参与端口，实现"119播什么PC看什么"
+# 用法:
+#   onu-mcast-hw once    立即同步一次
+#   onu-mcast-hw daemon  后台循环同步（每3秒）
+#   onu-mcast-hw stop    停止守护
+# 原理: 硬件IGMP snooping关闭后，组播仍只按表项的port字段转发。
+#       从已有表项读取 ip/mac/vlan/vmode/tpid/tci，用 set_entry_add 补到目标端口。
+# 目标端口来自 uci onu.main.lan_mcast_ports (ethX)，映射: ethX -> 硬件port = phyport index
+ECNT="/usr/bin/glibc-run /userfs/bin/ecnt_igmp_cmd"
+HWENTRY=/proc/tc3162/mtk_mc_fwd_entry
+FLAG=/tmp/onu-mcast-hw.enable
+LOCK=/tmp/onu-mcast-hw.lock
+PIDFILE=/tmp/onu-mcast-hw.pid
+
+# 组播 IP -> 标准组播 MAC: 01:00:5E:(b2&0x7f):b3:b4
+ip2mc() {
+    local a b c d
+    a=${1%%.*}; r=${1#*.}; b=${r%%.*}; r=${r#*.}; c=${r%%.*}; d=${r##*.}
+    printf '01:00:5E:%02X:%02X:%02X' $((b & 127)) $((c)) $((d))
+}
+
+# eth 名 -> 硬件 port（phyport index: eth0=1 eth1=2 eth2=3 eth3=4）
+eth2hwport() {
+    case "$1" in
+        eth0) echo 1 ;;
+        eth1) echo 2 ;;
+        eth2) echo 3 ;;
+        eth3) echo 4 ;;
+        *) echo "" ;;
+    esac
+}
+
+# 目标端口列表（从 uci 参与端口换算）
+target_ports() {
+    local out="" p hp
+    for p in $(uci -q get onu.main.lan_mcast_ports 2>/dev/null); do
+        hp=$(eth2hwport "$p")
+        [ -n "$hp" ] && out="${out:+$out }$hp"
+    done
+    echo "$out"
+}
+
+sync_once() {
+    # 仅泛洪开时工作
+    [ "$(uci -q get onu.main.mcast_flood 2>/dev/null)" = "1" ] || return 0
+    local targets tp
+    targets=$(target_ports)
+    [ -n "$targets" ] || return 0
+
+    # 关硬件 snooping（幂等，重复无害）
+    local sn
+    sn=$($ECNT get_snooping 2>/dev/null | grep -o '[01]')
+    [ "$sn" = "1" ] && $ECNT set_snooping 0 >/dev/null 2>&1
+
+    # 从硬件表抓所有组播组 IP（避开字段解析：某些行字段会粘连错位）。
+    # 组播 MAC 由 IP 后三字节标准映射算出，vlan/mode/tpid/tci 用硬件表固定值。
+    grep -oE '239\.[0-9]+\.[0-9]+\.[0-9]+' "$HWENTRY" 2>/dev/null | sort -u | while read grpip; do
+        [ -n "$grpip" ] || continue
+        mac=$(ip2mc "$grpip")
+        [ -n "$mac" ] || continue
+        for tp in $targets; do
+            # 已存在则跳过
+            if $ECNT get_entry "$tp" 2>/dev/null | grep -q "$grpip"; then
+                continue
+            fi
+            $ECNT set_entry_add ipv4 "$grpip" "$mac" "$tp" 50 3 0x8100 0x0000 0x8100 0x0000 >/dev/null 2>&1
+        done
+    done
+}
+
+daemon() {
+    # 单例：已有存活守护则退出，避免按钮重复点击堆叠多个实例
+    if [ -f "$PIDFILE" ]; then
+        local old
+        old=$(cat "$PIDFILE" 2>/dev/null)
+        if [ -n "$old" ] && [ -d "/proc/$old" ]; then
+            case "$(tr '\000' ' ' < /proc/$old/cmdline 2>/dev/null)" in
+                *onu-mcast-hw*daemon*) return 0 ;;
+            esac
+        fi
+    fi
+    echo $$ > "$PIDFILE"
+    while [ -f "$FLAG" ]; do
+        [ -f "$LOCK" ] || {
+            touch "$LOCK"
+            sync_once
+            rm -f "$LOCK"
+        }
+        sleep 3
+    done
+    rm -f "$PIDFILE"
+}
+
+case "$1" in
+    once)   sync_once ;;
+    daemon) touch "$FLAG"; daemon ;;
+    stop)   rm -f "$FLAG"; [ -f "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2>/dev/null; rm -f "$PIDFILE" ;;
+    *)      echo "usage: $0 {once|daemon|stop}" ;;
+esac
