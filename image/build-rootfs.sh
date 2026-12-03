@@ -35,6 +35,10 @@ done
 #   与 baseline/etc 17 项配置快照全部登记在清单中，任一缺失/版本错即中止打包。
 mkdir -p "$R/overlay"
 bash "$IMG/resolve-conflicts.sh"
+# [rc.d] 标准服务启动链确定性重建: CI 从头 make world 后 etc/rc.d 只剩 onu 自研链,
+#   标准链(S50uhttpd/S19dropbear/S20network...)缺失致 uhttpd 等不开机自启。
+#   以 onu-vendor-blob-base 自带 rc.d 软链为权威清单重建, 消除 VM(软链继承)与 CI 的差异。
+bash "$IMG/ensure-rc-links.sh"
 
 # [xg040] 版本号自动生成：按编译选型(MODEL / .config 激活的型号 blob)拼出
 #   OnuWRT R<日期>-<芯片>-<厂家>-<型号>，写进两个戳。必须在 package/install 之后
