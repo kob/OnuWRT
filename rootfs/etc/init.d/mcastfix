@@ -519,5 +519,10 @@ stop_service() {
 		kill $(pidof igmpproxy) 2>/dev/null
 		log "LAN 查询器 igmpproxy 已停"
 	fi
+	# 兜底收掉 igmpd（procd instance 跟踪丢失时防孤儿）
+	if [ -n "$(pidof igmpd)" ]; then
+		killall igmpd 2>/dev/null
+		log "igmpd 已停"
+	fi
 	return 0
 }
