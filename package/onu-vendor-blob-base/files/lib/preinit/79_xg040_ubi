@@ -121,19 +121,60 @@ prep() {
 }
 
 : > /dev/.ubi_ready
-if [ -n "$DATA_N" ]; then
-    # [chainloader 5分区] mtd5 单 UBI 容器 4 卷：小卷显式尺寸在前，rootfs_data 吃剩余
-    # 卷规格: fhconf 2400KiB / fhbak 2400KiB / fhdata 4800KiB / rootfs_data -m (~1433 LEB)
-    prep mtd$DATA_N fhconf 2400KiB
-    prep mtd$DATA_N fhbak 2400KiB
-    prep mtd$DATA_N fhdata 4800KiB
-    prep mtd$DATA_N rootfs_data -m
+# 单容器探测(2026-12-03)：data-ubi.img 把 fhconf/fhbak/fhdata/rootfs_data
+# 全装在 mtd4(rootfs_data) 一个 UBI 容器里，mtd5/mtd6 不再需要。
+# 旧判断只看 label=data，而 DTB 的 mtd4 label 是 rootfs_data -> 会误走 else
+# 分支去 prep mtd5 reserve(ubiformat 格式化不刷的分区)。改为探测容器内容：
+# mtd4 容器里已有 fhconf 卷 = 单容器布局，只 prep mtd4，彻底不碰 mtd5/mtd6。
+SINGLE_MTD=""
+for L in data rootfs_data; do
+    N=$(mtd_no_by_label "$L")
+    [ -n "$N" ] || continue
+    [ -e /dev/mtd$N ] || mknod /dev/mtd$N c 90 $((N * 2)) 2>/dev/null
+    [ -e /dev/ubi_ctrl ] || mknod /dev/ubi_ctrl c 10 127 2>/dev/null
+    U=""
+    for d in /sys/class/ubi/ubi*; do
+        [ -f "$d/mtd_num" ] || continue
+        [ "$(cat "$d/mtd_num" 2>/dev/null)" = "$N" ] && { U="${d##*/ubi}"; break; }
+    done
+    if [ -z "$U" ]; then
+        $UBIATTACH /dev/ubi_ctrl -m "$N" >/dev/null 2>&1
+        for d in /sys/class/ubi/ubi*; do
+            [ -f "$d/mtd_num" ] || continue
+            [ "$(cat "$d/mtd_num" 2>/dev/null)" = "$N" ] && { U="${d##*/ubi}"; break; }
+        done
+    fi
+    [ -n "$U" ] || continue
+    for v in /sys/class/ubi/ubi${U}_*; do
+        [ -f "$v/name" ] || continue
+        [ "$(cat "$v/name" 2>/dev/null)" = "fhconf" ] && { SINGLE_MTD="$N"; break; }
+    done
+    [ -n "$SINGLE_MTD" ] && break
+done
+
+if [ -n "$SINGLE_MTD" ]; then
+    # 单容器：fhconf/fhbak/fhdata/rootfs_data 同在 mtd$SINGLE_MTD，不碰 mtd5/mtd6
+    logger -t xg040-ubi "single-container on mtd$SINGLE_MTD, skip reserve/factory"
+    prep mtd$SINGLE_MTD fhconf 2400KiB
+    prep mtd$SINGLE_MTD fhbak 2400KiB
+    prep mtd$SINGLE_MTD fhdata 4800KiB
+    prep mtd$SINGLE_MTD rootfs_data -m
 else
-    [ -n "$RD_N" ] && prep mtd$RD_N rootfs_data -m
-    if [ -n "$RS_N" ]; then
-        # reserve(5MB): 数据仅几百KB，userdata/fhbak 各 2MB，留 UBI 元数据开销
-        prep mtd$RS_N userdata 2400KiB
-        prep mtd$RS_N fhbak 2400KiB
+    # 旧七分区：rootfs_data 单独卷 + reserve(mtd5) userdata/fhbak
+    [ -n "$DATA_N" ] && {
+        prep mtd$DATA_N fhconf 2400KiB
+        prep mtd$DATA_N fhbak 2400KiB
+        prep mtd$DATA_N fhdata 4800KiB
+        prep mtd$DATA_N rootfs_data -m
+    }
+    if [ -z "$DATA_N" ]; then
+        [ -n "$RD_N" ] && prep mtd$RD_N rootfs_data -m
+        if [ -n "$RS_N" ]; then
+            # reserve(5MB): 数据仅几百KB，userdata/fhbak 各 2MB，留 UBI 元数据开销
+            prep mtd$RS_N userdata 2400KiB
+            prep mtd$RS_N fhbak 2400KiB
+        fi
     fi
 fi
 logger -t xg040-ubi "ubi prep done: $(cat /dev/.ubi_ready 2>/dev/null | tr '\n' ' ')"
+

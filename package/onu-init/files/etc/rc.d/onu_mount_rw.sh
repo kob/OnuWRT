@@ -174,8 +174,9 @@ mount_single_container_ubi() {
         mountpoint -q "$d" 2>/dev/null && umount "$d" 2>/dev/null
     done
     mkdir -p /opt/upt /fhconf /fhbak /fhdata
-    D_U=$(attach_label data)
-    [ -n "$D_U" ] || { logger -t onu-66 "single-container attach failed"; return 1; }
+    CONT_LABEL=${1:-data}
+    D_U=$(attach_label "$CONT_LABEL")
+    [ -n "$D_U" ] || { logger -t onu-66 "single-container attach $CONT_LABEL failed"; return 1; }
 
     # apps volume removed: /opt/upt/apps is a symlink into rootfs_data (overlay)
     if touch /overlay/.apps_rwtest 2>/dev/null; then
@@ -199,8 +200,31 @@ mount_single_container_ubi() {
     logger -t onu-66 "ubi mount: single container ubi${D_U} (fhconf/fhbak/fhdata/rootfs_data)"
 }
 
-if [ -n "$(mtd_no_by_label data)" ]; then
-    mount_single_container_ubi
+# 分支决策(2026-12-03)：不只看 "data" label。
+# 新布局把 fhconf/fhbak/fhdata 全装进 mtd4(rootfs_data) 单容器(data-ubi.img 4卷)，
+# 而 DTB 的 mtd4 label 仍是 rootfs_data(无 data label)，旧判断会误走 six_partition
+# 去找独立 reserve/factory 分区 -> /fhconf /fhbak /fhdata 全挂不出来。
+# 新判断：先探测 rootfs_data 容器里是否有 fhconf 卷，有就走 single_container。
+single_container_label=""
+for L in data rootfs_data; do
+    N=$(mtd_no_by_label "$L")
+    [ -n "$N" ] || continue
+    ensure_mtd_node "$N"
+    [ -e /dev/ubi_ctrl ] || mknod /dev/ubi_ctrl c 10 127 2>/dev/null
+    U=$(ubi_by_mtd "$N")
+    if [ -z "$U" ]; then
+        $UBIATTACH /dev/ubi_ctrl -m "$N" >/dev/null 2>&1
+        U=$(ubi_by_mtd "$N")
+    fi
+    [ -n "$U" ] || continue
+    if [ -n "$(vol_index_by_name "$U" fhconf)" ]; then
+        single_container_label="$L"
+        break
+    fi
+done
+if [ -n "$single_container_label" ]; then
+    logger -t onu-66 "single-container detected on label=$single_container_label"
+    mount_single_container_ubi "$single_container_label"
 else
     mount_six_partition_ubi
 fi
@@ -238,3 +262,4 @@ for f in factory_conf sysinfo_conf apt_status register_config_ok; do
     fi
 done
 chmod 0777 /fhdata /fhconf 2>/dev/null
+
