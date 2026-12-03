@@ -50,7 +50,7 @@ __pycache__/
 
 # --- feeds 拉取（软链到外部主线树 + 索引缓存，非源码）---
 /feeds/
-/package/feeds/
+/package/feeds
 
 # --- 本地日志 ---
 /logs/
