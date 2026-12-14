@@ -21,7 +21,7 @@ md_attach_data_ubi() {
                 return 0
         fi
         # MD 内核: data(128M); tf 内核: 最大存储分区 apps(96.9M)（config/framwork* 原厂保留不碰）
-        mtd_device=$(grep -E '"(data|apps)"' /proc/mtd | head -1 | cut -d : -f 1)
+        mtd_device=$(grep -E '"(data|apps|rootfs_data)"' /proc/mtd | head -1 | cut -d : -f 1)
         [ -n "$mtd_device" ] || return 1
         ubiattach -d 0 -p /dev/$mtd_device >/dev/null 2>&1 || {
                 echo "MD: data partition not UBI, reformat"
