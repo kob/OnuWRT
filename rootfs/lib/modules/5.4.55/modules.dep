@@ -3,10 +3,10 @@ kernel/fs/fat/msdos.ko:
 kernel/fs/nls/nls_cp936.ko:
 kernel/fs/nls/nls_utf8.ko:
 kernel/fs/configfs/configfs.ko:
-kernel/fs/nfs/nfs.ko: kernel/fs/lockd/lockd.ko kernel/fs/nfs_common/grace.ko kernel/net/sunrpc/sunrpc.ko
-kernel/fs/nfs/nfsv2.ko: kernel/fs/nfs/nfs.ko kernel/fs/lockd/lockd.ko kernel/fs/nfs_common/grace.ko kernel/net/sunrpc/sunrpc.ko
-kernel/fs/nfs/nfsv3.ko: kernel/fs/nfs/nfs.ko kernel/fs/lockd/lockd.ko kernel/fs/nfs_common/grace.ko kernel/net/sunrpc/sunrpc.ko
-kernel/fs/lockd/lockd.ko: kernel/fs/nfs_common/grace.ko kernel/net/sunrpc/sunrpc.ko
+kernel/fs/nfs/nfs.ko: kernel/fs/lockd/lockd.ko kernel/fs/nfs_common/grace.ko sunrpc.ko
+kernel/fs/nfs/nfsv2.ko: kernel/fs/nfs/nfs.ko kernel/fs/lockd/lockd.ko kernel/fs/nfs_common/grace.ko sunrpc.ko
+kernel/fs/nfs/nfsv3.ko: kernel/fs/nfs/nfs.ko kernel/fs/lockd/lockd.ko kernel/fs/nfs_common/grace.ko sunrpc.ko
+kernel/fs/lockd/lockd.ko: kernel/fs/nfs_common/grace.ko sunrpc.ko
 kernel/fs/ntfs/ntfs.ko:
 kernel/fs/fuse/fuse.ko:
 kernel/fs/efivarfs/efivarfs.ko:
@@ -41,51 +41,87 @@ kernel/drivers/input/serio/libps2.ko:
 kernel/drivers/input/keyboard/atkbd.ko: kernel/drivers/input/serio/libps2.ko
 kernel/drivers/input/mouse/psmouse.ko: kernel/drivers/input/serio/libps2.ko
 kernel/drivers/input/mousedev.ko:
-kernel/net/netfilter/nf_conntrack_ftp.ko:
-kernel/net/netfilter/nf_conntrack_h323.ko:
-kernel/net/netfilter/nf_conntrack_pptp.ko:
-kernel/net/netfilter/nf_conntrack_sip.ko:
-kernel/net/netfilter/nf_conntrack_tftp.ko:
-kernel/net/netfilter/nf_conntrack_rtsp.ko:
-kernel/net/netfilter/nf_conntrack_rtcp_fcc.ko: kernel/net/netfilter/nf_conntrack_rtsp.ko
-kernel/net/netfilter/nf_nat_ftp.ko: kernel/net/netfilter/nf_conntrack_ftp.ko
-kernel/net/netfilter/nf_nat_sip.ko: kernel/net/netfilter/nf_conntrack_sip.ko
-kernel/net/netfilter/nf_nat_tftp.ko: kernel/net/netfilter/nf_conntrack_tftp.ko
-kernel/net/netfilter/nf_nat_rtsp.ko: kernel/net/netfilter/nf_conntrack_rtsp.ko
-kernel/net/netfilter/xt_layer7.ko:
-kernel/net/netfilter/xt_recent.ko:
-kernel/net/ipv4/netfilter/nf_nat_h323.ko: kernel/net/netfilter/nf_conntrack_h323.ko
-kernel/net/ipv4/netfilter/nf_nat_pptp.ko: kernel/net/netfilter/nf_conntrack_pptp.ko
-kernel/net/ipv4/netfilter/iptable_filter.ko:
-kernel/net/ipv4/netfilter/ipt_REDIRECT1STHTTP.ko:
-kernel/net/ipv4/netfilter/ipt_REJECT.ko:
-kernel/net/ipv6/netfilter/ip6table_filter.ko:
-kernel/net/ipv6/netfilter/ip6table_mangle.ko:
-kernel/net/ipv6/netfilter/ip6t_REJECT.ko:
-kernel/net/bridge/netfilter/ebtables.ko:
-kernel/net/bridge/netfilter/ebtable_broute.ko: kernel/net/bridge/netfilter/ebtables.ko
-kernel/net/bridge/netfilter/ebtable_filter.ko: kernel/net/bridge/netfilter/ebtables.ko
-kernel/net/bridge/netfilter/ebtable_nat.ko: kernel/net/bridge/netfilter/ebtables.ko
-kernel/net/bridge/netfilter/ebt_arp.ko:
-kernel/net/bridge/netfilter/ebt_ip.ko:
-kernel/net/bridge/netfilter/ebt_ip6.ko:
-kernel/net/bridge/netfilter/ebt_limit.ko:
-kernel/net/bridge/netfilter/ebt_mark_m.ko:
-kernel/net/bridge/netfilter/ebt_vlan.ko:
-kernel/net/bridge/netfilter/ebt_ppp.ko:
-kernel/net/bridge/netfilter/ebt_iprange.ko:
-kernel/net/bridge/netfilter/ebt_ipset.ko:
-kernel/net/bridge/netfilter/ebt_pppreply.ko:
-kernel/net/bridge/netfilter/ebt_mark.ko:
-kernel/net/bridge/netfilter/ebt_ponvlan.ko:
-kernel/net/bridge/netfilter/ebt_pktfilter.ko:
-kernel/net/bridge/netfilter/ebt_mark2.ko:
-kernel/net/bridge/netfilter/ebt_feresource.ko:
-kernel/net/bridge/netfilter/ebt_exferesource.ko:
-kernel/net/bridge/netfilter/ebt_DSCP.ko:
-kernel/net/bridge/netfilter/ebt_ftos.ko:
-kernel/net/bridge/netfilter/ebt_tc.ko:
-kernel/net/bridge/netfilter/ebt_dhcpoption.ko:
-kernel/net/bridge/netfilter/ebt_foe.ko:
-kernel/net/sunrpc/sunrpc.ko:
+xt_bpf.ko:
+nf_conntrack_amanda.ko:
+ebt_ipset.ko:
+ebt_limit.ko:
+ebtables.ko:
+nf_nat_tftp.ko: nf_conntrack_tftp.ko
+nf_conntrack_pptp.ko:
+nf_nat_h323.ko: nf_conntrack_h323.ko
+nf_nat_pptp.ko: nf_conntrack_pptp.ko
+ebt_snat.ko:
+xt_conntrack.ko:
+nf_tproxy_ipv6.ko: udp_lookup_shim.ko
+ip6table_mangle.ko:
+xt_layer7.ko:
+netlink_diag.ko:
+inet_diag.ko:
+xt_quota.ko:
+ip6t_REJECT.ko:
+nf_conntrack_snmp.ko:
+nf_nat_ftp.ko: nf_conntrack_ftp.ko
+sch_ingress.ko:
+xt_TPROXY.ko: nf_tproxy_ipv6.ko nf_tproxy_ipv4.ko udp_lookup_shim.ko
+xt_FULLCONENAT.ko:
+ipt_REDIRECT1STHTTP.ko:
+xt_pkttype.ko:
+xt_connmark.ko:
+ebt_exferesource.ko:
+ebtable_nat.ko: ebtables.ko
+nf_conncount.ko:
+ebt_DSCP.ko:
+udp_diag.ko: inet_diag.ko
+nf_conntrack_sip.ko:
+xt_owner.ko:
+ebt_mark_m.ko:
+ebtable_filter.ko: ebtables.ko
+tcp_diag.ko: inet_diag.ko
+ebt_ppp.ko:
+ebt_vlan.ko:
+nf_conntrack_sane.ko:
+ebt_foe.ko:
+ip6table_filter.ko:
+nf_conntrack_tftp.ko:
+ebt_mark2.ko:
+ebt_ponvlan.ko:
+iptable_security.ko:
+nf_conntrack_ftp.ko:
+ebtable_broute.ko: ebtables.ko
+nf_conntrack_rtsp.ko:
+nf_conntrack_rtcp_fcc.ko: nf_conntrack_rtsp.ko
+udp_lookup_shim.ko:
+nf_nat_sip.ko: nf_conntrack_sip.ko
+xt_connlimit.ko: nf_conncount.ko
+sunrpc.ko:
+iptable_filter.ko:
+br_netfilter.ko:
+nf_tproxy_ipv4.ko: udp_lookup_shim.ko
+ebt_ip6.ko:
+ebt_mark.ko:
+raw_diag.ko: inet_diag.ko
+nf_conntrack_h323.ko:
+ebt_iprange.ko:
+ebt_ip.ko:
+ebt_ftos.ko:
+ebt_feresource.ko:
+act_bpf.ko:
+xt_socket.ko: nf_socket_ipv4.ko nf_socket_ipv6.ko udp_lookup_shim.ko
+ebt_pktfilter.ko:
+xt_helper.ko:
+ebt_arp.ko:
+xt_comment.ko:
+ipt_REJECT.ko:
 tun.ko:
+nf_nat_rtsp.ko: nf_conntrack_rtsp.ko
+ebt_pppreply.ko:
+ebt_dnat.ko:
+ebt_tc.ko:
+ebt_dhcpoption.ko:
+nf_socket_ipv6.ko: udp_lookup_shim.ko
+xt_recent.ko:
+xt_addrtype.ko:
+xt_connbytes.ko:
+xt_iprange.ko:
+cls_bpf.ko:
+nf_socket_ipv4.ko: udp_lookup_shim.ko
