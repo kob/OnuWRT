@@ -1,0 +1,66 @@
+#!/bin/sh
+# XG-040G-MF chainloader v3: attach reserve (mtd5) as ubi1, mount /cfg_reserve.
+# reserve is a dedicated 5MiB UBI partition for config files that survive
+# firmware reflash (mtd2/3/4 only). Independent of ubi0 (rootfs_data overlay).
+# New in v3; first boot formats if not UBI, then attaches + mounts.
+
+RESERVE_LABEL="reserve"
+UBI_NUM=1
+MNT=/cfg_reserve
+
+reserve_log() {
+        echo "RESERVE: $*" > /dev/console 2>/dev/null
+        echo "RESERVE: $*"
+}
+
+reserve_dev_node() {
+        # ensure /dev/ubiN exists (mdev may lag in preinit)
+        local dn="/sys/class/ubi/ubi${UBI_NUM}/dev"
+        [ -r "$dn" ] || return 1
+        [ -e "/dev/ubi${UBI_NUM}" ] || \
+                mknod "/dev/ubi${UBI_NUM}" c $(sed 's/:/ /g' "$dn")
+}
+
+md_attach_reserve_ubi() {
+        local mtd_device wc
+
+        [ -c /dev/ubi_ctrl ] || return 0
+        # already attached?
+        if [ -d "/sys/class/ubi/ubi${UBI_NUM}" ]; then
+                reserve_dev_node
+                return 0
+        fi
+        # locate reserve partition by exact label (v3 table)
+        mtd_device=$(grep -E "\"${RESERVE_LABEL}\"" /proc/mtd | head -1 | cut -d : -f 1)
+        [ -n "$mtd_device" ] || {
+                reserve_log "partition '${RESERVE_LABEL}' not found, skip"
+                return 0
+        }
+        # attach; if not UBI, format first (first boot on new layout)
+        if ! ubiattach -d "$UBI_NUM" -p "/dev/$mtd_device" >/dev/null 2>&1; then
+                reserve_log "$mtd_device not UBI, format (first boot)"
+                ubiformat "/dev/$mtd_device" -y >/dev/null 2>&1 || return 1
+                ubiattach -d "$UBI_NUM" -p "/dev/$mtd_device" >/dev/null 2>&1 || return 1
+        fi
+        wc=0
+        while [ ! -d "/sys/class/ubi/ubi${UBI_NUM}" ] && [ "$wc" -lt 10 ]; do
+                sleep 1
+                wc=$((wc + 1))
+        done
+        reserve_dev_node || return 1
+        # create config volume if absent
+        if ! ubinfo "/dev/ubi${UBI_NUM}" --name=cfg_reserve >/dev/null 2>&1; then
+                reserve_log "create volume cfg_reserve"
+                ubimkvol "/dev/ubi${UBI_NUM}" -N cfg_reserve -m >/dev/null 2>&1 || return 1
+        fi
+        # mount (format volume if empty ubifs)
+        mkdir -p "$MNT"
+        if ! mount -t ubifs "ubi${UBI_NUM}:cfg_reserve" "$MNT" 2>/dev/null; then
+                reserve_log "ubifs mount failed (volume may need mkfs), leave unmounted"
+        else
+                reserve_log "mounted /dev/$mtd_device -> $MNT"
+        fi
+        return 0
+}
+
+boot_hook_add preinit_main md_attach_reserve_ubi

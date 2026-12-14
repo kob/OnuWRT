@@ -88,3 +88,4 @@ kernel/net/bridge/netfilter/ebt_tc.ko:
 kernel/net/bridge/netfilter/ebt_dhcpoption.ko:
 kernel/net/bridge/netfilter/ebt_foe.ko:
 kernel/net/sunrpc/sunrpc.ko:
+tun.ko:
