@@ -1,7 +1,7 @@
 # dropbear —— SSH 服务
 #
 # ★ 2026-10-07: **删除了 `option Interface 'lan'`**
-#   原来这里写死 `option Interface 'lan'`, 但本机 LAN 网段是 192.168.202.1
+#   原来这里写死 `option Interface 'lan'`, 但本机 LAN 网段是 <real-lan-ip>
 #   (用户自改), 而 dropbear 的 "lan" 绑定依赖 uci network.lan 的 device 匹配;
 #   一旦 lan 接口名/网段变化、或用户把 ssh 放到别的接口上, 就连不上。
 #   ⇒ 按"默认值写在配置文件、脚本不替用户改设置"的原则:

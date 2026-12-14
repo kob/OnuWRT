@@ -71,7 +71,7 @@ _rps_devs() {
 			lo|ifb*|sit*|gre*|gretap*|erspan*|ip6gre*|tun*|teql*|bond*) continue ;;
 			ip6tnl*|ip_vti*|br-*|oam|omci|lan_int*|wan_int*) continue ;;
 			eth[0-9]*|pon_*|veip*|pppoe*)
-				# 排除 VLAN 子口(eth1.0 / veip0.1025): 与父口抢包会重复处理
+				# 排除 VLAN 子口(eth1.0 / veip0.<vid>): 与父口抢包会重复处理
 				case "$d" in *.*) continue ;; esac
 				[ -d "/sys/class/net/$d/queues/rx-0" ] || continue
 				out="$out $d" ;;
