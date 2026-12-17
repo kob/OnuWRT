@@ -1289,7 +1289,7 @@ local function apply_igmp_opts()
 	local msg = ""
 	local igmpp = tostring(sh("uci -q get onu.main.igmpproxy 2>/dev/null")):match("%d+")
 	local snoop = tostring(sh("uci -q get onu.main.igmp_snooping 2>/dev/null")):match("%d+")
-	local ECNT = "/usr/bin/glibc-run /userfs/bin/ecnt_igmp_cmd"
+	local ECNT = "/usr/bin/glibc-run /vendorroot/userfs/bin/ecnt_igmp_cmd"
 	if snoop == "1" then
 		sh(ECNT .. " set_snooping 1 >/dev/null 2>&1")
 		msg = msg .. "\n  [igmpui] hw snooping=ON"

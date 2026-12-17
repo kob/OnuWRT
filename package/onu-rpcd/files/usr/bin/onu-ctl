@@ -4098,7 +4098,7 @@ ponmode_set)
 			# 这里在切换时刻同步下发硬件档，使 sys_xpon_mode 与 poninfo/UCI 一致。
 			# xepon→xepon_asy(档3), xgpon→xgpon(档4)。失败仅告警，不阻断配置落地。
 			if [ "$_pv" = 4 ]; then _hwmode=xgpon; else _hwmode=xepon_asy; fi
-			if sys onumode "$_hwmode" 2>/dev/null; then
+			if glrun sys onumode "$_hwmode" 2>/dev/null; then
 				echo "onumode 硬件档已下发: $_hwmode (sys_xpon_mode=$(cat /proc/tc3162/sys_xpon_mode 2>/dev/null))"
 			else
 				echo "警告: sys onumode $_hwmode 下发失败，重启后可能仍用旧硬件档" >&2
