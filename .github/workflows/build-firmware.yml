@@ -7,6 +7,14 @@ on:
         description: 'Release tag (e.g. v2-20261203)'
         required: false
         default: ''
+      build_mode:
+        description: 'base = clean ImmortalWrt; full = ONU integrated'
+        required: false
+        default: 'base'
+        type: choice
+        options:
+          - base
+          - full
 
 permissions:
   contents: write
@@ -66,13 +74,29 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Configure (defconfig + xg040g model)
+      - name: Configure (base or full)
         run: |
           cd $GITHUB_WORKSPACE
+          MODE="${{ github.event.inputs.build_mode || 'base' }}"
+          echo "BUILD_MODE=$MODE"
+          rm -f .config
           make defconfig
-          grep -q '^CONFIG_PACKAGE_onu-vendor-blob-xg040g=y' .config || { echo 'ERROR: xg040g model not selected'; exit 1; }
-          echo "CONFIG_TARGET_ROOTFS_PARTSIZE=104" >> .config
-          make defconfig
+          if [ "$MODE" = "base" ]; then
+            cat configs/xg040g-base.config >> .config
+            echo "CONFIG_TARGET_ROOTFS_PARTSIZE=104" >> .config
+            make defconfig
+            for p in luci-theme-argon luci-i18n-base-zh-cn zerotier luci-app-zerotier luci-i18n-zerotier-zh-cn dnsmasq-full procd netifd; do
+              grep -q "^CONFIG_PACKAGE_${p}=y" .config || { echo "ERROR: base package $p not selected"; exit 1; }
+            done
+            for p in luci-app-onu onu-rpcd onu-init onu-mcast onu-vendor-blob-common onu-vendor-blob-xg040g; do
+              ! grep -q "^CONFIG_PACKAGE_${p}=y" .config || { echo "ERROR: $p must be OFF in base mode"; exit 1; }
+            done
+          else
+            cat configs/xg040g.config >> .config
+            echo "CONFIG_TARGET_ROOTFS_PARTSIZE=104" >> .config
+            make defconfig
+            grep -q '^CONFIG_PACKAGE_onu-vendor-blob-xg040g=y' .config || { echo 'ERROR: xg040g model not selected'; exit 1; }
+          fi
 
       - name: Build toolchain and full world
         run: |
@@ -88,10 +112,16 @@ jobs:
           bash image/build-kernel.sh
           bash image/build-image.sh
 
-      - name: Verify image (20/20 checks)
+      - name: Verify image
         run: |
           cd $GITHUB_WORKSPACE
-          python3 image/verify_local_mainimg.py image/onu-mainimg-40m.bin
+          MODE="${{ github.event.inputs.build_mode || 'base' }}"
+          if [ "$MODE" = "base" ]; then
+            test -s image/rootfs.sqfs && test -s image/kernel.bin && test -s image/onu-mainimg-40m.bin || { echo 'ERROR: base image missing'; exit 1; }
+            echo "BASE image built: $(stat -c %s image/onu-mainimg-40m.bin) bytes"
+          else
+            python3 image/verify_local_mainimg.py image/onu-mainimg-40m.bin
+          fi
 
       - name: Collect artifacts
         run: |
@@ -108,7 +138,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: xg040-v2-firmware
+          name: xg040-v2-${{ github.event.inputs.build_mode || 'base' }}
           path: artifacts/*
           retention-days: 90
 
@@ -117,6 +147,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag }}
-          name: XG040 V2 Firmware ${{ github.event.inputs.release_tag }}
+          name: XG040 V2 ${{ github.event.inputs.build_mode || 'base' }} Firmware ${{ github.event.inputs.release_tag }}
           files: artifacts/*
           generate_release_notes: true
