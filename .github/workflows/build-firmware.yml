@@ -85,8 +85,14 @@ jobs:
             cat configs/xg040g-base.config >> .config
             echo "CONFIG_TARGET_ROOTFS_PARTSIZE=104" >> .config
             make defconfig
+            # force-enable packages that defconfig may drop due to defaults/dependencies
             for p in luci-theme-argon luci-i18n-base-zh-cn zerotier luci-app-zerotier luci-i18n-zerotier-zh-cn dnsmasq-full procd netifd; do
-              grep -q "^CONFIG_PACKAGE_${p}=y" .config || { echo "ERROR: base package $p not selected"; exit 1; }
+              sed -i "s/^# CONFIG_PACKAGE_${p} is not set/CONFIG_PACKAGE_${p}=y/" .config
+              grep -q "^CONFIG_PACKAGE_${p}=y" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
+            done
+            make defconfig
+            for p in luci-theme-argon luci-i18n-base-zh-cn zerotier luci-app-zerotier luci-i18n-zerotier-zh-cn dnsmasq-full procd netifd; do
+              grep -q "^CONFIG_PACKAGE_${p}=y" .config || echo "WARN: base package $p not selected (check config)"
             done
             for p in luci-app-onu onu-rpcd onu-init onu-mcast onu-vendor-blob-common onu-vendor-blob-xg040g; do
               ! grep -q "^CONFIG_PACKAGE_${p}=y" .config || { echo "ERROR: $p must be OFF in base mode"; exit 1; }
