@@ -114,7 +114,12 @@ jobs:
         run: |
           cd $GITHUB_WORKSPACE
           ls -la image/base-mainimg.bin image/dtb-40m.dtb
-          bash image/build-rootfs.sh
+          MODE="${{ github.event.inputs.build_mode || 'base' }}"
+          if [ "$MODE" = "base" ]; then
+            bash image/build-rootfs-base.sh
+          else
+            bash image/build-rootfs.sh
+          fi
           bash image/build-kernel.sh
           bash image/build-image.sh
 

@@ -1,0 +1,103 @@
+#! /bin/sh
+
+#export LD_LIBRARY_PATH=/lib:/lib/hisilicon/so:/lib/hisilicon/sdk:/usr/lib
+export PATH=/fhrom/fhshell:/usr/bin:/usr/sbin:/bin:/sbin:/fhrom/bin
+export LD_LIBRARY_PATH=/lib:/usr/lib:/fhrom/lib:/usr/lib/glib-2.0:$LD_LIBRARY_PATH
+
+echo "mount file system"
+
+# mount -t proc  proc /proc
+# mount -t sysfs sysfs /sys
+#mount -t tmpfs tmpfs /dev
+mount -t cgroup  none /sys/fs/cgroup
+
+MemTotal=`cat /proc/meminfo | head -1 | awk '{print $2}'`
+MountSize=`expr $MemTotal / 1024`
+MountSize=`expr $MountSize / 2`
+#mount -t tmpfs -o nodev,size=${MountSize}m none /tmp
+# mount -t tmpfs -o nodev,size=${MountSize}m none /var
+mount -t tmpfs tmpfs /mnt
+
+mkdir -p /tmp/log
+mkdir -p /tmp/mnt
+mkdir -p /var/run
+mkdir -p /var/log
+mkdir -p /var/lock
+mkdir -p /var/spool/cron
+
+echo "Making device instances"
+mknod   /dev/mtd0               c  90  0
+mknod   /dev/mtd1               c  90  2
+mknod   /dev/mtd2               c  90  4
+mknod   /dev/mtd3               c  90  6
+mknod   /dev/mtd4               c  90  8
+mknod   /dev/mtd5               c  90  10
+mknod   /dev/mtd6               c  90  12
+mknod   /dev/mtd7               c  90  14
+mknod   /dev/mtd8               c  90  16
+mknod   /dev/mtd9               c  90  18
+mknod   /dev/mtd10              c  90  20
+mknod   /dev/mtd11               c  90  22
+mknod   /dev/mtd12               c  90  24
+mknod   /dev/mtd13               c  90  26
+mknod   /dev/mtd14               c  90  28
+
+mknod   /dev/mtdblock7             b  31  7
+mknod   /dev/mtdblock8             b  31  8
+mknod   /dev/mtdblock9             b  31  9
+mknod   /dev/mtdblock10            b  31  10
+mknod   /dev/mtdblock11            b  31  11
+mknod   /dev/mtdblock12            b  31  12
+mknod   /dev/mtdblock13            b  31  13
+mknod   /dev/mtdblock14            b  31  14
+
+
+LINUX_VERSION=`uname -r`
+if [ "x$LINUX_VERSION" == "x6.6.23" ]
+then
+	mknod   /dev/ubi_ctrl              c  10  127
+else
+	mknod   /dev/ubi_ctrl              c  10  62
+fi
+
+# mdev -s
+
+# echo /sbin/mdev >  /proc/sys/kernel/hotplug
+
+echo "fh_boot start"
+
+if [ ! -d /sys/class/ubi/ubi0 ]
+then
+	if [ "x$LINUX_VERSION" == "x6.6.23" ]
+	then
+		/usr/sbin/ubiattach /dev/ubi_ctrl -m 6 -d 0
+		if [ "0" != $? ] && [ ! -d /sys/class/ubi/ubi0 ]; then
+			sleep 1
+			echo "apps fhconf ubi attach fail reinit mtd6" >> /var/log/ubifs_selffix.log
+			kdrv_debug flash check 6
+			sleep 2
+			/usr/sbin/ubiattach /dev/ubi_ctrl -m 6 -d 0
+		fi
+	else
+		/usr/sbin/ubiattach /dev/ubi_ctrl -m 10 -d 0
+	fi
+fi
+
+if [ "x$LINUX_VERSION" == "x6.6.23" ]
+then
+	/usr/sbin/ubiattach /dev/ubi_ctrl -m 9 -d 1
+else
+	mount -o ro,sync -t jffs2 /dev/mtdblock13  /fhdata
+	mount -o rw,sync -t jffs2 /dev/mtdblock14 /usr/local/ct
+fi
+
+/etc/rc.d/ubifs_mount_error_fix.sh
+/etc/rc.d/ubifs_runtime_error_fix.sh
+
+if [ ! -d /opt/upt/apps/fhbak ]
+then
+	mkdir -p /opt/upt/apps/fhbak
+fi
+
+/etc/rc.d/ubifs_detect.sh &
+

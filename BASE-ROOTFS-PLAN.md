@@ -18,9 +18,26 @@
 | 层 | 内容 | 本阶段 |
 |---|---|---|
 | **L1 imm base** | procd/netifd/ubus/rpcd/busybox/dnsmasq-full/firewall4/LuCI/内核基础 | ✅ 规划 |
-| L2 原厂驱动 ko + 二进制 blob | `onu-vendor-blob-*` | ⏸ 下一步 |
-| L3 自研 package | `onu-init`/`onu-rpcd`/`onu-mcast`/`luci-app-onu` | ⏸ 下一步 |
-| L4 原厂态 chroot | `factory-pristine` → `/vendorroot` | ⏸ 下一步 |
+| L2 原厂驱动 ko | `onu-vendor-drivers`（新包，89 ko → `/vendorroot`） | ✅ 已构建 |
+| L3 自研 package | `onu-init`/`onu-rpcd`/`luci-app-onu`（onu-mcast 已合并进 luci.onu） | ⏸ 下一步 |
+
+### 组播逻辑收敛（onu-mcast 删除）
+
+用户定案：原厂 web + 原厂 mc_main 已完整管理组播（VLAN 由 OLT 下发、whitelist 由 STBMAC_REPORT 管理），自研组播层不需要。
+- **删除** `package/onu-mcast`（onu-mcast-hw 泛洪守护 / igmpproxy / 配置）
+- **删除** `onu-init` 里的 `etc/init.d/onu-mcast` + rc.d 的 S25/K90 软链（老版本，含 NoStbEnable=1、错误 WAN_URL=.3，与"向原厂靠拢"相反）
+- **收敛** 组播配置到 `luci.onu`（rpcd 后端）的 `getIptvCfg`/`setIptvCfg`/`iptvCfgApply`/`mcastRestart`/`iptvDiag` 五个方法，`apply_lan_mcast` 里的硬件 snooping 改为直接调 `/vendorroot/userfs/bin/ecnt_igmp_cmd`（不再依赖自研 onu-mcast-hw）
+- 最终 L3 只剩 3 个自研包：`onu-rpcd`（2 文件）/`onu-init`（53 文件）/`luci-app-onu`（13 JS）
+| L4 原厂态 chroot（含厂商二进制） | `factory-pristine` → `/vendorroot` | ⏸ 下一步 |
+
+### L2 构建结果（已落地）
+
+- 新包 `package/onu-vendor-drivers/`：28 顶层 fhdrv ko + 61 PON/NPU/network ko = **89 ko / 26M**
+- 安装到 `/vendorroot/lib` 和 `/vendorroot/lib/modules`（**宿主 `/lib` 不落任何 ko**，避免 glibc 污染）
+- 边界校验：glibc `.so`=0、非 ko 二进制=0、www=0；关键 ko（mtk_xpon_multicast/hw_nat/xpon_10g/fhdrv_pon_dev/fhdrv_net_dev）齐全
+- seed：`configs/xg040g-base-l2.config`（base + `CONFIG_PACKAGE_onu-vendor-drivers=y`）
+- 仓库原有 `onu-vendor-blob-*` 是"整原厂 rootfs 铺宿主"的老方案（1557 文件/57M，含 176 glibc .so），**L2 不用它们**；保留供 full 模式兼容
+- ⚠️ 不复制 `lib/modules/6.6.23/kernel/` 下 54 个标准 ko（imm base 已自带，避免重复）
 
 ## 3. base 必须有的包（已从 .config 核实都在）
 

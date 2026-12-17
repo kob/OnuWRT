@@ -1274,16 +1274,13 @@ local function apply_lan_mcast()
 		sh("uci -q set onu.main.lan_exclude_ports='" .. excl .. "'; uci commit onu >/dev/null 2>&1")
 	end
 	-- 泛洪开=echo 0(关 snooping,全口收)；关=echo 1(按 IGMP 成员转发)
-	-- [mcastui] 硬件层：泛洪开→关硬件snooping+启动表项同步守护；关→恢复snooping+停守护
-	--   真正决定出流的是硬件表 port 字段，Linux snooping 无关；onu-mcast-hw 负责把
-	--   mc_main 建的表项复制到 uci 勾选的端口，守护循环应对播放机切台重建。
-	local HWSYNC = "/usr/bin/onu-mcast-hw"
+	-- [mcastui] 硬件层：直接调原厂 ecnt_igmp_cmd 设置硬件 snooping。
+	--   原厂 mc_main 负责组播表项与端口转发；不再依赖自研 onu-mcast-hw。
+	local ECNT = "/usr/bin/glibc-run /vendorroot/userfs/bin/ecnt_igmp_cmd"
 	if flood == "1" then
-		sh("[ -x " .. HWSYNC .. " ] && " .. HWSYNC .. " once >/dev/null 2>&1")
-		sh("[ -x " .. HWSYNC .. " ] && (" .. HWSYNC .. " daemon >/dev/null 2>&1 &)")
+		sh(ECNT .. " set_snooping 0 >/dev/null 2>&1")
 	elseif flood == "0" then
-		sh("[ -x " .. HWSYNC .. " ] && " .. HWSYNC .. " stop >/dev/null 2>&1")
-		sh("/usr/bin/glibc-run /userfs/bin/ecnt_igmp_cmd set_snooping 1 >/dev/null 2>&1")
+		sh(ECNT .. " set_snooping 1 >/dev/null 2>&1")
 	end
 end
 

@@ -1,3 +1,0 @@
-config accel 'accel'
-	option multicast '1'
-	option gro '0'

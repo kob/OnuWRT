@@ -10,7 +10,7 @@ define Package/onu-init
   SECTION:=onu
   CATEGORY:=ONU
   TITLE:=ONU boot chain (init.d + rc.d)
-  DEPENDS:=+onu-vendor-blob
+  DEPENDS:=+onu-vendor-root
   PKGARCH:=all
 endef
 

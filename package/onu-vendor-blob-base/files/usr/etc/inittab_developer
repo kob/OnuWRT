@@ -1,2 +1,0 @@
-::sysinit:/usr/etc/init.d/rcS_bsp
-ttyS0::respawn:-/bin/sh
